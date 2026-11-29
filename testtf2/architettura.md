@@ -382,3 +382,11 @@ Le policy della chiave devono limitare l'uso a:
    - verificare CloudWatch, Cost Explorer e AWS Budgets;
    - usare AWS Backup soltanto se necessario per soddisfare i requisiti di retention.
 Queste specifiche sono un baseline iniziale. Prima dell'implementazione reale è necessario dimensionare Wazuh usando volume atteso degli eventi, retention, numero di agenti e requisiti di backup.
+
+### COSTI effettivi
+- Valutare costi con spot instance (solo allo scopo del laboratorio)
+- Reserved instance per budget progetto reale
+- Costi per mantenere EBS aggiuntivi (con configurazioni SIEM)
+- Costi delle AMI 
+- Costi VPC e Internet Gatway associato
+- 
