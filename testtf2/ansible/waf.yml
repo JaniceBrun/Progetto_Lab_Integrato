@@ -1,0 +1,12 @@
+---
+# Eseguito dalla VM WAF tramite ansible-pull.
+- name: Configura VM WAF
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    wazuh_agent_role: "waf"
+  roles:
+    - common
+    - waf
+    - wazuh_agent

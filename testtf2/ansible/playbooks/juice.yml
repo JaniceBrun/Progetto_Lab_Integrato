@@ -1,0 +1,7 @@
+---
+- name: Configura Juice Shop
+  hosts: juice
+  become: true
+  roles:
+    - juice
+    - wazuh_agent

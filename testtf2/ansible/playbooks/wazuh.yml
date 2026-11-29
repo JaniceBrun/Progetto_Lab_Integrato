@@ -1,0 +1,6 @@
+---
+- name: Configura Wazuh all-in-one
+  hosts: wazuh
+  become: true
+  roles:
+    - wazuh

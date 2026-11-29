@@ -1,0 +1,12 @@
+---
+# Eseguito dalla VM Juice Shop tramite ansible-pull.
+- name: Configura VM Juice Shop
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    wazuh_agent_role: "juiceshop"
+  roles:
+    - common
+    - juice
+    - wazuh_agent

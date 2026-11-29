@@ -1,0 +1,7 @@
+---
+- name: Configura WAF
+  hosts: waf
+  become: true
+  roles:
+    - waf
+    - wazuh_agent

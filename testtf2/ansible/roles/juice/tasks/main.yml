@@ -1,0 +1,47 @@
+---
+- name: Installa Docker e nginx
+  apt:
+    name:
+      - docker.io
+      - python3-docker
+      - nginx
+    state: present
+    update_cache: true
+
+- name: Abilita e avvia Docker
+  systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Avvia container Juice Shop
+  community.docker.docker_container:
+    name: juice-shop
+    image: bkimminich/juice-shop
+    state: started
+    restart_policy: unless-stopped
+    ports:
+      - "3000:3000"
+
+- name: Deploy nginx vhost
+  copy:
+    dest: /etc/nginx/sites-available/default
+    content: |
+      server {
+        listen 80;
+        location / {
+          proxy_pass http://localhost:3000;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+        }
+      }
+
+- name: Verifica configurazione nginx
+  command: nginx -t
+  changed_when: false
+
+- name: Abilita e avvia nginx
+  systemd:
+    name: nginx
+    enabled: true
+    state: restarted
