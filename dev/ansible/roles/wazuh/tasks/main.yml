@@ -5,6 +5,48 @@
       - ansible_memtotal_mb >= 3500
     fail_msg: "Wazuh all-in-one richiede almeno 3500 MB; memoria rilevata: {{ ansible_memtotal_mb }} MB."
 
+- name: Crea file swap da 2 GB per Wazuh all-in-one
+  ansible.builtin.command:
+    cmd: fallocate -l 2G /swapfile
+  args:
+    creates: /swapfile
+
+- name: Imposta permessi del file swap
+  ansible.builtin.file:
+    path: /swapfile
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Inizializza il file swap
+  ansible.builtin.command:
+    cmd: mkswap /swapfile
+  register: wazuh_mkswap
+  changed_when: wazuh_mkswap.rc == 0
+  when: not ansible_facts.swaptotal_mb | default(0) > 0
+
+- name: Attiva il file swap
+  ansible.builtin.command:
+    cmd: swapon /swapfile
+  register: wazuh_swapon
+  changed_when: wazuh_swapon.rc == 0
+  failed_when: false
+  when: not ansible_facts.swaptotal_mb | default(0) > 0
+
+- name: Registra il file swap in fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^/swapfile\s+'
+    line: '/swapfile none swap sw 0 0'
+
+- name: Imposta vm.swappiness
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "10"
+    sysctl_set: true
+    state: present
+    reload: true
+
 # Installazione Wazuh all-in-one usando i pacchetti ufficiali.
 - name: Importa repository APT Wazuh
   ansible.builtin.include_tasks: repo.yml
@@ -250,6 +292,39 @@
     - wazuh_indexer_health.status == 200
     - wazuh_indexer_health.json.status in ['green', 'yellow']
 
+# Questo blocco viene eseguito subito dopo la health API dell'Indexer:
+# rimuove un cluster.blocks.create_index persistente di deployment precedenti,
+# prima che wazuh-dashboard tenti di creare .kibana e resti bloccata.
+- name: Verifica blocco persistente di creazione indici
+  ansible.builtin.uri:
+    url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/settings?include_defaults=true"
+    method: GET
+    validate_certs: false
+    client_cert: /etc/wazuh-indexer/certs/admin.pem
+    client_key: /etc/wazuh-indexer/certs/admin-key.pem
+    ca_path: /etc/wazuh-indexer/certs/root-ca.pem
+    status_code: 200
+  register: wazuh_cluster_settings
+
+- name: Rimuovi blocco persistente se presente
+  ansible.builtin.uri:
+    url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/settings"
+    method: PUT
+    validate_certs: false
+    client_cert: /etc/wazuh-indexer/certs/admin.pem
+    client_key: /etc/wazuh-indexer/certs/admin-key.pem
+    ca_path: /etc/wazuh-indexer/certs/root-ca.pem
+    headers:
+      Content-Type: application/json
+    body_format: json
+    body:
+      persistent:
+        cluster.blocks.create_index: null
+    status_code: 200
+  when:
+    - wazuh_cluster_settings.json.persistent is defined
+    - wazuh_cluster_settings.json.persistent['cluster.blocks.create_index'] | default(false) | string | lower == 'true'
+
 - name: Crea directory dei certificati del Manager
   ansible.builtin.file:
     path: /etc/wazuh-manager/certs
@@ -446,48 +521,6 @@
     - { key: 'key', value: '"/etc/filebeat/certs/filebeat-key.pem"' }
   notify: Riavvia filebeat
 
-- name: Crea file swap da 2 GB per Wazuh all-in-one
-  ansible.builtin.command:
-    cmd: fallocate -l 2G /swapfile
-  args:
-    creates: /swapfile
-
-- name: Imposta permessi del file swap
-  ansible.builtin.file:
-    path: /swapfile
-    owner: root
-    group: root
-    mode: "0600"
-
-- name: Inizializza il file swap
-  ansible.builtin.command:
-    cmd: mkswap /swapfile
-  register: wazuh_mkswap
-  changed_when: wazuh_mkswap.rc == 0
-  when: not ansible_facts.swaptotal_mb | default(0) > 0
-
-- name: Attiva il file swap
-  ansible.builtin.command:
-    cmd: swapon /swapfile
-  register: wazuh_swapon
-  changed_when: wazuh_swapon.rc == 0
-  failed_when: false
-  when: not ansible_facts.swaptotal_mb | default(0) > 0
-
-- name: Registra il file swap in fstab
-  ansible.builtin.lineinfile:
-    path: /etc/fstab
-    regexp: '^/swapfile\s+'
-    line: '/swapfile none swap sw 0 0'
-
-- name: Imposta vm.swappiness
-  ansible.posix.sysctl:
-    name: vm.swappiness
-    value: "10"
-    sysctl_set: true
-    state: present
-    reload: true
-
 - name: Verifica se il keystore Filebeat esiste
   ansible.builtin.stat:
     path: /etc/filebeat/filebeat.keystore
@@ -517,33 +550,3 @@
     dest: /usr/share/filebeat/module
     remote_src: true
     creates: /usr/share/filebeat/module/wazuh
-
-- name: Verifica blocco persistente di creazione indici
-  ansible.builtin.uri:
-    url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/settings?include_defaults=true"
-    method: GET
-    validate_certs: false
-    client_cert: /etc/wazuh-indexer/certs/admin.pem
-    client_key: /etc/wazuh-indexer/certs/admin-key.pem
-    ca_path: /etc/wazuh-indexer/certs/root-ca.pem
-    status_code: 200
-  register: wazuh_cluster_settings
-
-- name: Rimuovi blocco persistente se presente
-  ansible.builtin.uri:
-    url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/settings"
-    method: PUT
-    validate_certs: false
-    client_cert: /etc/wazuh-indexer/certs/admin.pem
-    client_key: /etc/wazuh-indexer/certs/admin-key.pem
-    ca_path: /etc/wazuh-indexer/certs/root-ca.pem
-    headers:
-      Content-Type: application/json
-    body_format: json
-    body:
-      persistent:
-        cluster.blocks.create_index: null
-    status_code: 200
-  when:
-    - wazuh_cluster_settings.json.persistent is defined
-    - wazuh_cluster_settings.json.persistent['cluster.blocks.create_index'] | default(false) | string | lower == 'true'

@@ -412,3 +412,23 @@ Il file `group_vars/vault.yml` può essere versionato perché contiene esclusiva
 ### Attenzione
 
 Prima dell’uso operativo è necessario applicare la nuova password anche al backend OpenSearch/Wazuh, oltre a conservarla nel vault. Solo dopo deve essere effettuata la configurazione automatica di Filebeat e dei health check.
+
+## 30 novembre 2026 — riordino bootstrap Wazuh e recupero blocco Indexer
+
+### Modifiche apportate
+
+- Il swap da 2 GB è stato anticipato subito dopo il controllo iniziale della memoria disponibile, prima dell'avvio dell'Indexer.
+- Rimangono idempotenti la creazione con `creates: /swapfile`, l'attivazione condizionata dalla swap attuale, la voce `fstab` e `vm.swappiness=10`.
+- Il controllo e la rimozione condizionata di `cluster.blocks.create_index` sono stati spostati subito dopo la health API TLS dell'Indexer e prima dell'avvio di Manager e Dashboard.
+- Questo ordine permette di eliminare un blocco persistente proveniente da deployment precedenti prima che la Dashboard tenti di creare `.kibana`.
+- Nessun template Jinja, certificato o valore predefinito è stato modificato.
+
+### Verifica attesa
+
+```bash
+sudo swapon --show
+sudo sysctl vm.swappiness vm.max_map_count
+sudo systemctl status wazuh-indexer wazuh-manager wazuh-dashboard filebeat --no-pager
+sudo ss -lntp | grep -E ':(1514|1515|9200|443)\b'
+curl -k https://127.0.0.1:9200/_cluster/settings?include_defaults=true
+```

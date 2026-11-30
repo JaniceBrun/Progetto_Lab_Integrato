@@ -62,6 +62,10 @@ ssh -i <chiave.pem> -J ubuntu@<IP_BASTION> ubuntu@<IP_PRIVATO_WAZUH>
 - Il security group limita l'accesso SSH Wazuh al security group del bastion.
 - Il bastion non è configurato come ansible-pull: gestisce solo la connettività operativa.
 
+## 30 novembre 2026 — modifica bootstrap Wazuh documentata
+
+È stato aggiornato esclusivamente il ruolo Ansible della VM Wazuh: lo swap da 2 GB e `vm.swappiness=10` ora vengono configurati prima dei servizi Wazuh, mentre il blocco persistente `cluster.blocks.create_index` viene rimosso subito dopo la health API dell'Indexer. Nessuna configurazione SSH o bastion è stata modificata.
+
 ## Sicurezza
 
 - Mai inserire o committare chiavi private `.pem` o `id_ed25519`.

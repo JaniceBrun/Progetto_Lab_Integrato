@@ -10,7 +10,7 @@ locals {
 
   waf_userdata = templatefile("${path.module}/user_data/bootstrap.sh.tpl", {
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
-    repo_branch      = "janice-synctest"
+    repo_branch      = "dev"
     playbook         = "waf.yml"
     wazuh_manager_ip = module.wazuh.private_ip
     juiceshop_ip     = module.juice.private_ip
@@ -18,7 +18,7 @@ locals {
 
   wazuh_userdata = templatefile("${path.module}/user_data/bootstrap.sh.tpl", {
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
-    repo_branch      = "janice-synctest"
+    repo_branch      = "dev"
     playbook         = "wazuh.yml"
     wazuh_manager_ip = ""
     juiceshop_ip     = ""
@@ -55,7 +55,7 @@ locals {
 
   juice_userdata = templatefile("${path.module}/user_data/bootstrap.sh.tpl", {
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
-    repo_branch      = "janice-synctest"
+    repo_branch      = "dev"
     playbook         = "juiceshop.yml"
     wazuh_manager_ip = module.wazuh.private_ip
     juiceshop_ip     = ""

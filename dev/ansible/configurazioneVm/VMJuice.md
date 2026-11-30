@@ -69,6 +69,10 @@ L'agente ha:
 - Mantenuto nginx sulla porta 80 come endpoint applicativo locale.
 - La user-data passa ora `juiceshop_ip`, ma su questa VM il valore è vuoto perché il container viene raggiunto localmente tramite localhost.
 
+### 30 novembre 2026 — modifica bootstrap Wazuh documentata
+
+Il ruolo Wazuh applicato alla VM dedicata è stato riordinato: lo swap da 2 GB viene configurato prima dei servizi Wazuh e il blocco persistente `cluster.blocks.create_index` viene verificato e rimosso subito dopo la health API dell'Indexer, prima dell'avvio della Dashboard. La configurazione Juice Shop, Docker e Wazuh Agent non è stata modificata.
+
 ### Nessuna modifica ai software Wazuh
 
 Questa documentazione non introduce modifiche al ruolo Wazuh. Le correzioni Indexer/Manager/Dashboard sono documentate in `VMWazuh.md`.
