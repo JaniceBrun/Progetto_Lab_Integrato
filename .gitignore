@@ -24,3 +24,6 @@ testtf2/ansible/.vault-password
 testtf2/ansible/*vault-password*
 **/vault-password.txt
 **/.vault_pass
+
+# Dipendenze JavaScript installate localmente
+node_modules/

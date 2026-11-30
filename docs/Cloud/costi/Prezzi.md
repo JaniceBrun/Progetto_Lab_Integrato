@@ -8,5 +8,24 @@
     SIEM (wazuh) - m6i.2xlarge - 0.428/ora - /48ore
     Juice Shop - t3.small - 0.0228/ora - 1.0944/48ore
 
-  ## 
+  # Backed AMI:
+    AMI Waf:
+    AMI SIEM:
+
+  ## Networking
+    Elastic IP NAT:
+    VPC:
+    NAT Gateway:
+
+
+  ## Storage
+    EBS:
+      Snapshot EBS
+    S3:
+
+  ## Secrets
+
+  ## Loggin - Monitoring- Visibility
+
+
 ### Prezzi PROD
