@@ -1,4 +1,14 @@
 ---
+- name: Pulisci la cache APT prima dell'upgrade
+  ansible.builtin.command:
+    cmd: apt-get clean
+  changed_when: false
+
+- name: Rimuovi download APT parziali residui
+  ansible.builtin.shell:
+    cmd: find /var/cache/apt/archives/partial -mindepth 1 -delete
+  changed_when: false
+
 # I pacchetti Wazuh sono gestiti a versione fissa dal ruolo wazuh eseguito dopo common.
 # Un upgrade generico li potrebbe portare fuori dal pin previsto e aveva esaurito lo spazio
 # su una VM da 30 GB scaricando aggiornamenti non necessari nella cache APT.
@@ -17,9 +27,14 @@
   when: item in ansible_facts.packages
 
 - name: Aggiorna pacchetti
-  apt:
+  ansible.builtin.apt:
     upgrade: safe
     update_cache: true
+
+- name: Pulisci la cache APT dopo l'upgrade
+  ansible.builtin.command:
+    cmd: apt-get clean
+  changed_when: false
 
 - name: Installa unattended-upgrades
   apt:

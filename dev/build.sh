@@ -55,6 +55,75 @@ fi
 
 require_command terraform
 
+update_ssh_config() {
+  local bastion_ip wazuh_ip ssh_dir ssh_config tmp_file
+
+  bastion_ip="$(terraform output -raw bastion_public_ip 2>/dev/null || true)"
+  wazuh_ip="$(terraform output -raw wazuh_private_ip 2>/dev/null || true)"
+
+  if [[ -z "$bastion_ip" || -z "$wazuh_ip" ]]; then
+    echo "AVVISO: output SSH Terraform assenti; ~/.ssh/config non aggiornato." >&2
+    return 0
+  fi
+
+  ssh_dir="${HOME}/.ssh"
+  ssh_config="${ssh_dir}/config"
+  mkdir -p "$ssh_dir"
+  chmod 700 "$ssh_dir"
+
+  tmp_file="$(mktemp)"
+  if [[ -f "$ssh_config" ]]; then
+    awk '
+      $0 == "# BEGIN labtest-terraform-managed-ssh" { skip=1; next }
+      $0 == "# END labtest-terraform-managed-ssh" { skip=0; next }
+      !skip { print }
+    ' "$ssh_config" > "$tmp_file"
+  fi
+
+  cat >> "$tmp_file" <<EOF
+
+# BEGIN labtest-terraform-managed-ssh
+Host bastion
+    HostName ${bastion_ip}
+    User ubuntu
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+    ForwardAgent yes
+
+Host wazuh
+    HostName ${wazuh_ip}
+    User ubuntu
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+    ProxyJump bastion
+# END labtest-terraform-managed-ssh
+EOF
+
+  mv "$tmp_file" "$ssh_config"
+  chmod 600 "$ssh_config"
+  echo "==> ~/.ssh/config aggiornato con gli IP Terraform"
+}
+
+remove_ssh_config_entries() {
+  local ssh_config tmp_file
+  ssh_config="${HOME}/.ssh/config"
+
+  if [[ ! -f "$ssh_config" ]]; then
+    return 0
+  fi
+
+  tmp_file="$(mktemp)"
+  awk '
+    $0 == "# BEGIN labtest-terraform-managed-ssh" { skip=1; next }
+    $0 == "# END labtest-terraform-managed-ssh" { skip=0; next }
+    !skip { print }
+  ' "$ssh_config" > "$tmp_file"
+
+  mv "$tmp_file" "$ssh_config"
+  chmod 600 "$ssh_config"
+  echo "==> Entry Terraform rimosse da ~/.ssh/config"
+}
+
 echo "==> Terraform format check"
 terraform fmt -check -recursive
 
@@ -84,10 +153,12 @@ case "$MODE" in
     APPLY_COMPLETED_AT="$(date '+%Y-%m-%d %H:%M:%S %Z')"
     echo "==> Terraform apply completato alle $APPLY_COMPLETED_AT"
     rm -f "$TF_PLAN"
+    update_ssh_config
     ;;
   destroy)
     echo "==> Terraform destroy"
     terraform destroy
+    remove_ssh_config_entries
     ;;
 esac
 
