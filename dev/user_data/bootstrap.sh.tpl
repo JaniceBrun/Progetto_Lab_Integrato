@@ -60,7 +60,7 @@ exec flock -n /var/lock/ansible-pull-lab.lock /usr/bin/ansible-pull \
   -d /opt/ansible-pull \
   -i localhost, \
   -c local \
-  testtf2/ansible/${playbook} \
+  dev/ansible/${playbook} \
   -e "wazuh_manager_ip=$WAZUH_MANAGER_IP" \
   -e "juiceshop_ip=$JUICESHOP_IP" \
   -e "wazuh_version=$WAZUH_VERSION" \
