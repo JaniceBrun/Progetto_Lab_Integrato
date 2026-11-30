@@ -1,4 +1,21 @@
 ---
+# I pacchetti Wazuh sono gestiti a versione fissa dal ruolo wazuh eseguito dopo common.
+# Un upgrade generico li potrebbe portare fuori dal pin previsto e aveva esaurito lo spazio
+# su una VM da 30 GB scaricando aggiornamenti non necessari nella cache APT.
+- name: Raccogli le informazioni sui pacchetti installati
+  ansible.builtin.package_facts:
+    manager: auto
+
+- name: Mantieni alla versione installata i pacchetti Wazuh presenti
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop:
+    - wazuh-indexer
+    - wazuh-manager
+    - wazuh-dashboard
+  when: item in ansible_facts.packages
+
 - name: Aggiorna pacchetti
   apt:
     upgrade: safe
