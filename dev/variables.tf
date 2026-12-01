@@ -73,7 +73,7 @@ variable "waf_volume_gb" {
 variable "wazuh_instance_type" {
   description = "Tipo istanza Wazuh ridotto per il Learner Lab"
   type        = string
-  default     = "t3.medium"
+  default     = "t3.large"
 }
 
 variable "wazuh_volume_gb" {
