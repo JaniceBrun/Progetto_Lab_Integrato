@@ -5,6 +5,8 @@ filebeat.modules:
       enabled: true
       var.paths:
         - /var/ossec/logs/alerts/alerts.json
+    archives:
+      enabled: false
 
 setup.template.json.enabled: true
 setup.template.json.path: "/etc/filebeat/wazuh-template.json"
@@ -14,7 +16,8 @@ setup.template.overwrite: true
 setup.ilm.enabled: false
 
 output.elasticsearch:
-  hosts: ["https://127.0.0.1:9200"]
+  # L'Indexer ascolta solo sull'IP privato, che è anche l'unico SAN del suo certificato.
+  hosts: ["https://{{ wazuh_indexer_network_host }}:9200"]
   username: "${username}"
   password: "${password}"
   ssl.certificate_authorities:
