@@ -1,3 +1,4 @@
+---
 # Heap dell'Indexer ridotto per ridurre la memoria richiesta sulle VM da 4 GB.
 wazuh_indexer_heap: 1g
 
@@ -6,9 +7,13 @@ wazuh_indexer_single_node: true
 wazuh_indexer_node_name: wazuh-indexer
 wazuh_indexer_network_host: '{{ ansible_default_ipv4.address }}'
 
-# Le credenziali devono essere fornite da un vault o extra var; nessuna password nel repository.
+# Credenziali admin dell'Indexer. Se la password resta vuota, il ruolo la genera
+# sulla VM (file wazuh_admin_password_file) e la applica con wazuh-passwords-tool.
+# Nessuna password nel repository.
 wazuh_indexer_admin_username: admin
 wazuh_indexer_admin_password: ''
+wazuh_admin_password_file: /etc/wazuh-dashboard/.wazuh_admin_pass
+wazuh_passwords_tool_url: https://packages.wazuh.com/4.14/wazuh-passwords-tool.sh
 
 # Vulnerability Detector disattivato per evitare la decompressione del feed sul disco da 30 GB.
 wazuh_vulnerability_detection_enabled: false
@@ -20,5 +25,5 @@ wazuh_filebeat_template_version: '4.14'
 wazuh_filebeat_template_path: /etc/filebeat/wazuh-template.json
 wazuh_filebeat_template_checksum_url: https://raw.githubusercontent.com/wazuh/wazuh/v4.14.10/extensions/elasticsearch/7.x/wazuh-template.json
 wazuh_filebeat_module_url: https://packages.wazuh.com/4.x/filebeat/wazuh-filebeat-0.4.tar.gz
-# TODO: verificare sulla documentazione Wazuh 4.14 la versione esatta del pacchetto Filebeat.
-wazuh_filebeat_package_version: 7.10.2
+# Filebeat OSS 7.10.2 dal repository Wazuh; il wildcard copre la revisione del pacchetto (es. 7.10.2-1).
+wazuh_filebeat_package_version: '7.10.2*'

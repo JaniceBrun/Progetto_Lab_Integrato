@@ -343,6 +343,91 @@
       or
       (wazuh_cluster_settings.json.persistent['cluster.blocks.read_only_allow_delete'] | default(false) | string | lower == 'true')
 
+# Password admin dell'Indexer: se non arriva da Vault/extra var viene generata una
+# sola volta sulla VM, poi applicata all'Indexer con lo strumento ufficiale Wazuh.
+# Manager (wazuh-keystore) e Filebeat (keystore) usano la stessa credenziale.
+- name: Verifica se esiste la password amministratore locale Wazuh
+  ansible.builtin.stat:
+    path: "{{ wazuh_admin_password_file }}"
+  register: wazuh_admin_password_file_stat
+
+- name: Genera password amministratore locale Wazuh una sola volta
+  ansible.builtin.copy:
+    dest: "{{ wazuh_admin_password_file }}"
+    # wazuh-passwords-tool richiede maiuscole, minuscole, cifre e un simbolo tra .*+?-
+    content: "{{ lookup('ansible.builtin.password', '/dev/null', length=28, chars=['ascii_letters', 'digits']) }}Aa1.\n"
+    owner: root
+    group: root
+    mode: "0600"
+    force: false
+  when:
+    - wazuh_indexer_admin_password | length == 0
+    - not wazuh_admin_password_file_stat.stat.exists
+  no_log: true
+
+- name: Leggi password amministratore locale Wazuh
+  ansible.builtin.slurp:
+    src: "{{ wazuh_admin_password_file }}"
+  register: wazuh_admin_password_content
+  when: wazuh_indexer_admin_password | length == 0
+  no_log: true
+
+- name: Usa la password amministratore locale Wazuh
+  ansible.builtin.set_fact:
+    wazuh_indexer_admin_password: "{{ wazuh_admin_password_content.content | b64decode | trim }}"
+  when: wazuh_indexer_admin_password | length == 0
+  no_log: true
+
+- name: Scarica lo strumento ufficiale per le password Wazuh
+  ansible.builtin.get_url:
+    url: "{{ wazuh_passwords_tool_url }}"
+    dest: /opt/wazuh-certs/wazuh-passwords-tool.sh
+    mode: "0750"
+    force: false
+
+- name: Calcola hash della password admin dell'Indexer
+  ansible.builtin.set_fact:
+    wazuh_admin_password_hash: "{{ (wazuh_indexer_admin_username ~ ':' ~ wazuh_indexer_admin_password) | hash('sha256') }}"
+  no_log: true
+
+- name: Leggi marker della password admin applicata
+  ansible.builtin.stat:
+    path: /var/lib/wazuh-indexer/.ansible_admin_password_set
+  register: wazuh_admin_password_marker
+
+- name: Leggi hash salvato nel marker della password admin
+  ansible.builtin.slurp:
+    src: /var/lib/wazuh-indexer/.ansible_admin_password_set
+  register: wazuh_admin_password_marker_content
+  when: wazuh_admin_password_marker.stat.exists
+  no_log: true
+
+- name: Applica la password admin all'Indexer
+  ansible.builtin.command:
+    argv:
+      - bash
+      - /opt/wazuh-certs/wazuh-passwords-tool.sh
+      - -u
+      - "{{ wazuh_indexer_admin_username }}"
+      - -p
+      - "{{ wazuh_indexer_admin_password }}"
+  when: >-
+    not wazuh_admin_password_marker.stat.exists or
+    ((wazuh_admin_password_marker_content.content | default('') | b64decode | trim) != wazuh_admin_password_hash)
+  register: wazuh_admin_password_apply
+  changed_when: wazuh_admin_password_apply.rc == 0
+  no_log: true
+
+- name: Salva marker della password admin applicata  # noqa: no-handler
+  ansible.builtin.copy:
+    dest: /var/lib/wazuh-indexer/.ansible_admin_password_set
+    content: "{{ wazuh_admin_password_hash }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+  when: wazuh_admin_password_apply is changed
+  no_log: true
+
 - name: Crea directory dei certificati del Manager
   ansible.builtin.file:
     path: /etc/wazuh-manager/certs
@@ -365,6 +450,32 @@
     - { src: 'root-ca.pem', dest: 'root-ca.pem' }
   notify: Riavvia wazuh-manager
 
+# Il blocco <indexer> del pacchetto punta a https://0.0.0.0:9200 e ai certificati in
+# /etc/filebeat/certs. L'Indexer ascolta solo sull'IP privato e i certificati del
+# Manager sono distribuiti in /etc/wazuh-manager/certs prima del suo avvio.
+# ossec.conf non è XML valido (più radici), quindi si usano replace limitati al blocco.
+- name: Configura host dell'Indexer nel connettore del Manager
+  ansible.builtin.replace:
+    path: /var/ossec/etc/ossec.conf
+    after: '<indexer>'
+    before: '</indexer>'
+    regexp: '<host>[^<]*</host>'
+    replace: '<host>https://{{ wazuh_indexer_network_host }}:9200</host>'
+  notify: Riavvia wazuh-manager
+
+- name: Configura certificati TLS nel connettore del Manager
+  ansible.builtin.replace:
+    path: /var/ossec/etc/ossec.conf
+    after: '<indexer>'
+    before: '</indexer>'
+    regexp: '<{{ item.tag }}>[^<]*</{{ item.tag }}>'
+    replace: '<{{ item.tag }}>/etc/wazuh-manager/certs/{{ item.file }}</{{ item.tag }}>'
+  loop:
+    - { tag: 'ca', file: 'root-ca.pem' }
+    - { tag: 'certificate', file: 'wazuh-manager.pem' }
+    - { tag: 'key', file: 'wazuh-manager-key.pem' }
+  notify: Riavvia wazuh-manager
+
 - name: Leggi il blocco indexer da ossec.conf
   ansible.builtin.command:
     cmd: grep -A12 -E '<indexer>' /var/ossec/etc/ossec.conf
@@ -372,16 +483,16 @@
   changed_when: false
   failed_when: false
 
-- name: Verifica presenza del connettore dell'Indexer nel Manager
+- name: Verifica il connettore dell'Indexer nel Manager
   ansible.builtin.assert:
     that:
       - "'<indexer>' in wazuh_manager_indexer_block.stdout"
-      - "'https://127.0.0.1:9200' in wazuh_manager_indexer_block.stdout"
+      - "('https://' ~ wazuh_indexer_network_host ~ ':9200') in wazuh_manager_indexer_block.stdout"
       - "'/etc/wazuh-manager/certs/root-ca.pem' in wazuh_manager_indexer_block.stdout"
       - "'/etc/wazuh-manager/certs/wazuh-manager.pem' in wazuh_manager_indexer_block.stdout"
       - "'/etc/wazuh-manager/certs/wazuh-manager-key.pem' in wazuh_manager_indexer_block.stdout"
     fail_msg: >-
-      Il blocco <indexer> in /var/ossec/etc/ossec.conf manca o usa path non coerenti.
+      Il blocco <indexer> in /var/ossec/etc/ossec.conf manca o usa valori non coerenti.
       Blocchi rilevati: {{ wazuh_manager_indexer_block.stdout | default('nessuno') }}
 
 - name: Disattiva Vulnerability Detector in ossec.conf
@@ -483,7 +594,7 @@
       {{ {'changed': (wazuh_indexer_keystore_username_result is changed or wazuh_indexer_keystore_password_result is changed)} }}
   no_log: true
 
-- name: Salva marker keystore Indexer del Manager
+- name: Salva marker keystore Indexer del Manager  # noqa: no-handler
   ansible.builtin.copy:
     dest: /var/ossec/etc/.indexer_keystore_set
     content: "{{ wazuh_indexer_keystore_hash }}\n"
@@ -550,7 +661,7 @@
 
 - name: Attendi API Indexer 9200
   ansible.builtin.wait_for:
-    host: "127.0.0.1"
+    host: "{{ wazuh_indexer_network_host }}"
     port: 9200
     timeout: 300
 
@@ -559,37 +670,6 @@
     host: "127.0.0.1"
     port: 443
     timeout: 300
-
-- name: Crea directory della password amministratore locale Wazuh
-  ansible.builtin.file:
-    path: /etc/wazuh-dashboard
-    state: directory
-    owner: root
-    group: wazuh-dashboard
-    mode: "0700"
-
-- name: Verifica se esiste la password amministratore locale Wazuh
-  ansible.builtin.stat:
-    path: /etc/wazuh-dashboard/.wazuh_admin_pass
-  register: wazuh_admin_password_file
-
-- name: Genera password amministratore locale Wazuh una sola volta
-  ansible.builtin.copy:
-    dest: /etc/wazuh-dashboard/.wazuh_admin_pass
-    content: "{{ lookup('password', '/dev/null', length=32, chars='ascii_letters,digits') }}\n"
-    owner: root
-    group: wazuh-dashboard
-    mode: "0600"
-    force: false
-  when: not wazuh_admin_password_file.stat.exists
-  no_log: true
-
-- name: Imposta permessi alla password amministratore locale Wazuh
-  ansible.builtin.file:
-    path: /etc/wazuh-dashboard/.wazuh_admin_pass
-    owner: root
-    group: wazuh-dashboard
-    mode: "0600"
 
 - name: Imposta heap iniziale JVM dell'Indexer
   ansible.builtin.lineinfile:
@@ -724,7 +804,7 @@
       changed: "{{ wazuh_filebeat_username_result is changed or wazuh_filebeat_password_result is changed }}"
   no_log: true
 
-- name: Salva marker keystore Filebeat
+- name: Salva marker keystore Filebeat  # noqa: no-handler
   ansible.builtin.copy:
     dest: /etc/filebeat/.keystore_set
     content: "{{ wazuh_filebeat_keystore_hash }}\n"
@@ -771,7 +851,7 @@
 
 - name: Verifica salute finale dell'Indexer
   ansible.builtin.uri:
-    url: "https://127.0.0.1:9200/_cluster/health"
+    url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/health"
     method: GET
     validate_certs: false
     client_cert: /etc/wazuh-indexer/certs/admin.pem
