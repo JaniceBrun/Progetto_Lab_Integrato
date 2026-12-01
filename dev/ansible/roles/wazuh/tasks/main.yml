@@ -1,4 +1,19 @@
 ---
+- name: Rileva spazio disponibile sul disco root
+  ansible.builtin.command:
+    cmd: df --block-size=1 / --output=avail
+  register: wazuh_root_available_bytes
+  changed_when: false
+
+- name: Verifica spazio libero minimo sul disco root
+  ansible.builtin.assert:
+    that:
+      - (wazuh_root_available_bytes.stdout_lines[-1] | int) >= 15000000000
+    fail_msg: >-
+      Disco root insufficiente: sono necessari almeno 15 GB liberi su /
+      prima di configurare Wazuh; spazio rilevato:
+      {{ (wazuh_root_available_bytes.stdout_lines[-1] | int) // 1000000000 }} GB.
+
 - name: Verifica memoria sufficiente per Wazuh Indexer
   ansible.builtin.assert:
     that:
@@ -61,7 +76,7 @@
 
 - name: Scarica lo strumento ufficiale per i certificati Wazuh
   ansible.builtin.get_url:
-    url: https://packages.wazuh.com/4.14/wazuh-certs-tool.sh
+    url: "{{ wazuh_certs_tool_url }}"
     dest: /opt/wazuh-certs/wazuh-certs-tool.sh
     mode: "0750"
     force: false
@@ -293,9 +308,8 @@
     - wazuh_indexer_health.json.status in ['green', 'yellow']
 
 # Questo blocco viene eseguito subito dopo la health API dell'Indexer:
-# rimuove un cluster.blocks.create_index persistente di deployment precedenti,
-# prima che wazuh-dashboard tenti di creare .kibana e resti bloccata.
-- name: Verifica blocco persistente di creazione indici
+# rimuove i blocchi persistenti che impediscono creazione o modifica degli indici.
+- name: Verifica blocchi persistenti dell'Indexer
   ansible.builtin.uri:
     url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/settings?include_defaults=true"
     method: GET
@@ -306,7 +320,7 @@
     status_code: 200
   register: wazuh_cluster_settings
 
-- name: Rimuovi blocco persistente se presente
+- name: Rimuovi blocchi persistenti se presenti
   ansible.builtin.uri:
     url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/settings"
     method: PUT
@@ -320,10 +334,14 @@
     body:
       persistent:
         cluster.blocks.create_index: null
+        cluster.blocks.read_only_allow_delete: null
     status_code: 200
   when:
     - wazuh_cluster_settings.json.persistent is defined
-    - wazuh_cluster_settings.json.persistent['cluster.blocks.create_index'] | default(false) | string | lower == 'true'
+    - >-
+      (wazuh_cluster_settings.json.persistent['cluster.blocks.create_index'] | default(false) | string | lower == 'true')
+      or
+      (wazuh_cluster_settings.json.persistent['cluster.blocks.read_only_allow_delete'] | default(false) | string | lower == 'true')
 
 - name: Crea directory dei certificati del Manager
   ansible.builtin.file:
@@ -346,6 +364,134 @@
     - { src: 'wazuh-manager-key.pem', dest: 'wazuh-manager-key.pem' }
     - { src: 'root-ca.pem', dest: 'root-ca.pem' }
   notify: Riavvia wazuh-manager
+
+- name: Leggi il blocco indexer da ossec.conf
+  ansible.builtin.command:
+    cmd: grep -A12 -E '<indexer>' /var/ossec/etc/ossec.conf
+  register: wazuh_manager_indexer_block
+  changed_when: false
+  failed_when: false
+
+- name: Verifica presenza del connettore dell'Indexer nel Manager
+  ansible.builtin.assert:
+    that:
+      - "'<indexer>' in wazuh_manager_indexer_block.stdout"
+      - "'https://127.0.0.1:9200' in wazuh_manager_indexer_block.stdout"
+      - "'/etc/wazuh-manager/certs/root-ca.pem' in wazuh_manager_indexer_block.stdout"
+      - "'/etc/wazuh-manager/certs/wazuh-manager.pem' in wazuh_manager_indexer_block.stdout"
+      - "'/etc/wazuh-manager/certs/wazuh-manager-key.pem' in wazuh_manager_indexer_block.stdout"
+    fail_msg: >-
+      Il blocco <indexer> in /var/ossec/etc/ossec.conf manca o usa path non coerenti.
+      Blocchi rilevati: {{ wazuh_manager_indexer_block.stdout | default('nessuno') }}
+
+- name: Disattiva Vulnerability Detector in ossec.conf
+  ansible.builtin.replace:
+    path: /var/ossec/etc/ossec.conf
+    regexp: '(?s)(<vulnerability-detection>\s*<enabled>)[^<]*(</enabled>)'
+    replace: '\1{{ "yes" if wazuh_vulnerability_detection_enabled | bool else "no" }}\2'
+  notify: Riavvia wazuh-manager
+
+- name: Trova archivi Vulnerability Detector da rimuovere
+  ansible.builtin.find:
+    paths: /var/ossec/tmp
+    patterns:
+      - 'vd_*.tar'
+    file_type: file
+  register: wazuh_vd_tar_files
+  when: not (wazuh_vulnerability_detection_enabled | bool)
+
+- name: Rimuovi archivi Vulnerability Detector non compressi
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ wazuh_vd_tar_files.files | default([]) }}"
+  notify: Riavvia wazuh-manager
+  when: not (wazuh_vulnerability_detection_enabled | bool)
+
+- name: Rimuovi directory Vulnerability Detector
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /var/ossec/queue/vd
+    - /var/ossec/queue/vd_updater
+  notify: Riavvia wazuh-manager
+  when: not (wazuh_vulnerability_detection_enabled | bool)
+
+- name: Calcola hash delle credenziali Indexer del Manager
+  ansible.builtin.set_fact:
+    wazuh_indexer_keystore_hash: "{{ (wazuh_indexer_admin_username ~ ':' ~ wazuh_indexer_admin_password) | hash('sha256') }}"
+  no_log: true
+
+- name: Verifica credenziali Indexer
+  ansible.builtin.assert:
+    that:
+      - wazuh_indexer_admin_username | length > 0
+      - wazuh_indexer_admin_password | length > 0
+    fail_msg: "Fornire wazuh_indexer_admin_username e wazuh_indexer_admin_password tramite Ansible Vault."
+  no_log: true
+
+- name: Leggi marker keystore Indexer del Manager
+  ansible.builtin.stat:
+    path: /var/ossec/etc/.indexer_keystore_set
+  register: wazuh_indexer_keystore_marker
+
+- name: Leggi hash salvato nel marker keystore Indexer
+  ansible.builtin.slurp:
+    src: /var/ossec/etc/.indexer_keystore_set
+  register: wazuh_indexer_keystore_marker_content
+  when: wazuh_indexer_keystore_marker.stat.exists
+  no_log: true
+
+- name: Imposta username nel keystore Indexer del Manager
+  ansible.builtin.command:
+    argv:
+      - /var/ossec/bin/wazuh-keystore
+      - -f
+      - indexer
+      - -k
+      - username
+      - -v
+      - "{{ wazuh_indexer_admin_username }}"
+  when: >-
+    not wazuh_indexer_keystore_marker.stat.exists or
+    ((wazuh_indexer_keystore_marker_content.content | default('') | b64decode | trim) != wazuh_indexer_keystore_hash)
+  register: wazuh_indexer_keystore_username_result
+  changed_when: wazuh_indexer_keystore_username_result.rc == 0
+  no_log: true
+
+- name: Imposta password nel keystore Indexer del Manager
+  ansible.builtin.command:
+    argv:
+      - /var/ossec/bin/wazuh-keystore
+      - -f
+      - indexer
+      - -k
+      - password
+      - -v
+      - "{{ wazuh_indexer_admin_password }}"
+  when: >-
+    not wazuh_indexer_keystore_marker.stat.exists or
+    ((wazuh_indexer_keystore_marker_content.content | default('') | b64decode | trim) != wazuh_indexer_keystore_hash)
+  register: wazuh_indexer_keystore_password_result
+  changed_when: wazuh_indexer_keystore_password_result.rc == 0
+  no_log: true
+
+- name: Imposta risultati keystore Indexer del Manager
+  ansible.builtin.set_fact:
+    wazuh_indexer_keystore_result: >-
+      {{ {'changed': (wazuh_indexer_keystore_username_result is changed or wazuh_indexer_keystore_password_result is changed)} }}
+  no_log: true
+
+- name: Salva marker keystore Indexer del Manager
+  ansible.builtin.copy:
+    dest: /var/ossec/etc/.indexer_keystore_set
+    content: "{{ wazuh_indexer_keystore_hash }}\n"
+    owner: root
+    group: wazuh
+    mode: "0600"
+  no_log: true
+  when: wazuh_indexer_keystore_result is changed
 
 - name: Abilita e avvia wazuh-manager
   ansible.builtin.systemd_service:
@@ -459,29 +605,29 @@
     line: "-Xmx{{ wazuh_indexer_heap }}"
   notify: Riavvia wazuh-indexer
 
-- name: Installa Filebeat
+- name: Installa Filebeat con versione fissata
   ansible.builtin.apt:
-    name: filebeat
+    name: "filebeat={{ wazuh_filebeat_package_version }}"
     state: present
+    update_cache: true
+  environment:
+    DEBIAN_FRONTEND: noninteractive
 
-- name: Scarica configurazione ufficiale Filebeat Wazuh
-  ansible.builtin.get_url:
-    url: https://packages.wazuh.com/4.14/tpl/wazuh/filebeat/filebeat.yml
+- name: Installa configurazione Filebeat Wazuh
+  ansible.builtin.template:
+    src: filebeat.yml.j2
     dest: /etc/filebeat/filebeat.yml
+    owner: root
+    group: root
     mode: "0640"
-
-- name: Configura endpoint dell'Indexer tramite variabile Ansible
-  ansible.builtin.lineinfile:
-    path: /etc/filebeat/filebeat.yml
-    regexp: '^\s*hosts:\s*.*'
-    line: '  hosts: ["{{ wazuh_manager_ip }}:9200"]'
   notify: Riavvia filebeat
 
 - name: Scarica template Wazuh per Filebeat
   ansible.builtin.get_url:
-    url: "https://raw.githubusercontent.com/wazuh/wazuh/v{{ wazuh_version | regex_replace('-.*$', '') }}/extensions/elasticsearch/7.x/wazuh-template.json"
-    dest: /etc/filebeat/wazuh-template.json
+    url: "{{ wazuh_filebeat_template_checksum_url }}"
+    dest: "{{ wazuh_filebeat_template_path }}"
     mode: "0644"
+    force: false
 
 - name: Crea directory dei certificati client Filebeat
   ansible.builtin.file:
@@ -510,18 +656,20 @@
     cmd: openssl x509 -in /etc/filebeat/certs/filebeat.pem -noout -subject -issuer
   changed_when: false
 
-- name: Configura certificati mutual TLS di Filebeat
-  ansible.builtin.lineinfile:
-    path: /etc/filebeat/filebeat.yml
-    regexp: '^\s*ssl\.{{ item.key }}:\s*.*'
-    line: '  ssl.{{ item.key }}: {{ item.value }}'
-  loop:
-    - { key: 'certificate_authorities', value: '["/etc/filebeat/certs/root-ca.pem"]' }
-    - { key: 'certificate', value: '"/etc/filebeat/certs/filebeat.pem"' }
-    - { key: 'key', value: '"/etc/filebeat/certs/filebeat-key.pem"' }
-  notify: Riavvia filebeat
+- name: Verifica credenziali Indexer per Filebeat
+  ansible.builtin.assert:
+    that:
+      - wazuh_indexer_admin_username | length > 0
+      - wazuh_indexer_admin_password | length > 0
+    fail_msg: "Fornire wazuh_indexer_admin_username e wazuh_indexer_admin_password tramite Ansible Vault."
+  no_log: true
 
-- name: Verifica se il keystore Filebeat esiste
+- name: Calcola hash delle credenziali Filebeat
+  ansible.builtin.set_fact:
+    wazuh_filebeat_keystore_hash: "{{ (wazuh_indexer_admin_username ~ ':' ~ wazuh_indexer_admin_password) | hash('sha256') }}"
+  no_log: true
+
+- name: Verifica keystore Filebeat
   ansible.builtin.stat:
     path: /etc/filebeat/filebeat.keystore
   register: wazuh_filebeat_keystore
@@ -530,23 +678,123 @@
   ansible.builtin.command:
     cmd: filebeat keystore create
   when: not wazuh_filebeat_keystore.stat.exists
+  register: wazuh_filebeat_keystore_create
+  changed_when: wazuh_filebeat_keystore_create.rc == 0
+  notify: Riavvia filebeat
+
+- name: Leggi marker keystore Filebeat
+  ansible.builtin.stat:
+    path: /etc/filebeat/.keystore_set
+  register: wazuh_filebeat_keystore_marker
+
+- name: Leggi hash salvato nel marker Filebeat
+  ansible.builtin.slurp:
+    src: /etc/filebeat/.keystore_set
+  register: wazuh_filebeat_keystore_marker_content
+  when: wazuh_filebeat_keystore_marker.stat.exists
+  no_log: true
 
 - name: Imposta username nel keystore Filebeat
-  ansible.builtin.shell:
-    cmd: "printf '%s' '{{ wazuh_indexer_admin_username }}' | filebeat keystore add username --stdin --force"
-  changed_when: true
+  ansible.builtin.command:
+    cmd: "filebeat keystore add username --stdin --force"
+    stdin: "{{ wazuh_indexer_admin_username }}"
+  when: >-
+    not wazuh_filebeat_keystore_marker.stat.exists or
+    ((wazuh_filebeat_keystore_marker_content.content | default('') | b64decode | trim) != wazuh_filebeat_keystore_hash)
+  register: wazuh_filebeat_username_result
+  changed_when: wazuh_filebeat_username_result.rc == 0
   no_log: true
+  notify: Riavvia filebeat
 
 - name: Imposta password nel keystore Filebeat
-  ansible.builtin.shell:
-    cmd: "printf '%s' '{{ wazuh_indexer_admin_password }}' | filebeat keystore add password --stdin --force"
-  changed_when: true
+  ansible.builtin.command:
+    cmd: "filebeat keystore add password --stdin --force"
+    stdin: "{{ wazuh_indexer_admin_password }}"
+  when: >-
+    not wazuh_filebeat_keystore_marker.stat.exists or
+    ((wazuh_filebeat_keystore_marker_content.content | default('') | b64decode | trim) != wazuh_filebeat_keystore_hash)
+  register: wazuh_filebeat_password_result
+  changed_when: wazuh_filebeat_password_result.rc == 0
   no_log: true
-  when: wazuh_indexer_admin_password | length > 0
+  notify: Riavvia filebeat
+
+- name: Imposta risultato keystore Filebeat
+  ansible.builtin.set_fact:
+    wazuh_filebeat_keystore_result:
+      changed: "{{ wazuh_filebeat_username_result is changed or wazuh_filebeat_password_result is changed }}"
+  no_log: true
+
+- name: Salva marker keystore Filebeat
+  ansible.builtin.copy:
+    dest: /etc/filebeat/.keystore_set
+    content: "{{ wazuh_filebeat_keystore_hash }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  when: wazuh_filebeat_keystore_result is changed
 
 - name: Scarica modulo ufficiale Wazuh per Filebeat
   ansible.builtin.unarchive:
-    src: "https://packages.wazuh.com/4.x/filebeat/wazuh-filebeat-0.4.tar.gz"
+    src: "{{ wazuh_filebeat_module_url }}"
     dest: /usr/share/filebeat/module
     remote_src: true
     creates: /usr/share/filebeat/module/wazuh
+
+- name: Abilita e avvia Filebeat
+  ansible.builtin.systemd_service:
+    name: filebeat
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Verifica output Filebeat verso l'Indexer
+  ansible.builtin.command:
+    cmd: filebeat test output
+  changed_when: false
+  register: wazuh_filebeat_output_test
+  retries: 12
+  delay: 10
+  until: wazuh_filebeat_output_test.rc == 0
+
+- name: Recupera stato dei servizi Wazuh
+  ansible.builtin.service_facts:
+
+- name: Verifica servizi Wazuh attivi
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services['wazuh-indexer.service'].state | default('') == 'running'
+      - ansible_facts.services['wazuh-manager.service'].state | default('') == 'running'
+      - ansible_facts.services['wazuh-dashboard.service'].state | default('') == 'running'
+      - ansible_facts.services['filebeat.service'].state | default('') == 'running'
+    fail_msg: "Uno o più servizi Wazuh/Filebeat non sono attivi."
+
+- name: Verifica salute finale dell'Indexer
+  ansible.builtin.uri:
+    url: "https://127.0.0.1:9200/_cluster/health"
+    method: GET
+    validate_certs: false
+    client_cert: /etc/wazuh-indexer/certs/admin.pem
+    client_key: /etc/wazuh-indexer/certs/admin-key.pem
+    ca_path: /etc/wazuh-indexer/certs/root-ca.pem
+    status_code: 200
+  register: wazuh_indexer_final_health
+
+- name: Verifica stato finale dell'Indexer
+  ansible.builtin.assert:
+    that:
+      - wazuh_indexer_final_health.json.status in ['green', 'yellow']
+    fail_msg: "La salute finale dell'Indexer è {{ wazuh_indexer_final_health.json.status | default('sconosciuta') }}."
+
+- name: Rileva spazio disponibile finale sul disco root
+  ansible.builtin.command:
+    cmd: df --block-size=1 / --output=avail
+  register: wazuh_root_available_bytes_final
+  changed_when: false
+
+- name: Verifica spazio libero finale sul disco root
+  ansible.builtin.assert:
+    that:
+      - (wazuh_root_available_bytes_final.stdout_lines[-1] | int) >= 10000000000
+    fail_msg: >-
+      Spazio finale insufficiente su /: sono richiesti almeno 10 GB liberi.

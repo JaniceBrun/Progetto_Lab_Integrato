@@ -55,6 +55,27 @@ fi
 
 require_command terraform
 
+resolve_ssh_config() {
+  local windows_profile
+
+  # Git Bash/MSYS: USERPROFILE contiene il profilo Windows.
+  if [[ -n "${USERPROFILE:-}" ]] && command -v cygpath >/dev/null 2>&1; then
+    windows_profile="$(cygpath -u "$USERPROFILE" 2>/dev/null)"
+  elif command -v powershell.exe >/dev/null 2>&1; then
+    # WSL può leggere il profilo Windows tramite PowerShell.
+    windows_profile="$(powershell.exe -NoProfile -NonInteractive -Command '[Environment]::GetFolderPath("UserProfile")' 2>/dev/null | tr -d '\r')"
+    if [[ -n "$windows_profile" ]] && command -v wslpath >/dev/null 2>&1; then
+      windows_profile="$(wslpath -u "$windows_profile" 2>/dev/null)"
+    fi
+  fi
+
+  if [[ -n "${windows_profile:-}" ]]; then
+    echo "$windows_profile/.ssh/config"
+  else
+    echo "$HOME/.ssh/config"
+  fi
+}
+
 update_ssh_config() {
   local bastion_ip wazuh_ip ssh_dir ssh_config tmp_file
 
@@ -66,8 +87,8 @@ update_ssh_config() {
     return 0
   fi
 
-  ssh_dir="${HOME}/.ssh"
-  ssh_config="${ssh_dir}/config"
+  ssh_config="$(resolve_ssh_config)"
+  ssh_dir="$(dirname "$ssh_config")"
   mkdir -p "$ssh_dir"
   chmod 700 "$ssh_dir"
 
@@ -101,12 +122,12 @@ EOF
 
   mv "$tmp_file" "$ssh_config"
   chmod 600 "$ssh_config"
-  echo "==> ~/.ssh/config aggiornato con gli IP Terraform"
+  echo "==> $ssh_config aggiornato con gli IP Terraform"
 }
 
 remove_ssh_config_entries() {
   local ssh_config tmp_file
-  ssh_config="${HOME}/.ssh/config"
+  ssh_config="$(resolve_ssh_config)"
 
   if [[ ! -f "$ssh_config" ]]; then
     return 0
@@ -121,7 +142,7 @@ remove_ssh_config_entries() {
 
   mv "$tmp_file" "$ssh_config"
   chmod 600 "$ssh_config"
-  echo "==> Entry Terraform rimosse da ~/.ssh/config"
+  echo "==> Entry Terraform rimosse da $ssh_config"
 }
 
 echo "==> Terraform format check"

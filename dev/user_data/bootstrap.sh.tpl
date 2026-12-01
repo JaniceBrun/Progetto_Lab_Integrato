@@ -36,6 +36,21 @@ mkdir -p /opt/ansible-pull
 mkdir -p /var/log
 install -m 0640 /dev/null /var/log/ansible-pull.log
 
+apt-get install -y logrotate
+cat > /etc/logrotate.d/ansible-pull-lab <<'LOGROTATE'
+/var/log/ansible-pull.log {
+    daily
+    rotate 7
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    create 0640 root root
+}
+LOGROTATE
+chmod 0644 /etc/logrotate.d/ansible-pull-lab
+
 cat > /usr/local/bin/ansible-pull-lab <<'RUNNER'
 #!/bin/bash
 set -uo pipefail

@@ -1,0 +1,23 @@
+# Configurazione Filebeat generata dal ruolo Wazuh.
+filebeat.modules:
+  - module: wazuh
+    alerts:
+      enabled: true
+      var.paths:
+        - /var/ossec/logs/alerts/alerts.json
+
+setup.template.json.enabled: true
+setup.template.json.path: "/etc/filebeat/wazuh-template.json"
+setup.template.json.name: "wazuh"
+setup.template.overwrite: true
+
+setup.ilm.enabled: false
+
+output.elasticsearch:
+  hosts: ["https://127.0.0.1:9200"]
+  username: "${username}"
+  password: "${password}"
+  ssl.certificate_authorities:
+    - /etc/filebeat/certs/root-ca.pem
+  ssl.certificate: /etc/filebeat/certs/filebeat.pem
+  ssl.key: /etc/filebeat/certs/filebeat-key.pem
