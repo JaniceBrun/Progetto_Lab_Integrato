@@ -55,96 +55,6 @@ fi
 
 require_command terraform
 
-resolve_ssh_config() {
-  local windows_profile
-
-  # Git Bash/MSYS: USERPROFILE contiene il profilo Windows.
-  if [[ -n "${USERPROFILE:-}" ]] && command -v cygpath >/dev/null 2>&1; then
-    windows_profile="$(cygpath -u "$USERPROFILE" 2>/dev/null)"
-  elif command -v powershell.exe >/dev/null 2>&1; then
-    # WSL può leggere il profilo Windows tramite PowerShell.
-    windows_profile="$(powershell.exe -NoProfile -NonInteractive -Command '[Environment]::GetFolderPath("UserProfile")' 2>/dev/null | tr -d '\r')"
-    if [[ -n "$windows_profile" ]] && command -v wslpath >/dev/null 2>&1; then
-      windows_profile="$(wslpath -u "$windows_profile" 2>/dev/null)"
-    fi
-  fi
-
-  if [[ -n "${windows_profile:-}" ]]; then
-    echo "$windows_profile/.ssh/config"
-  else
-    echo "$HOME/.ssh/config"
-  fi
-}
-
-update_ssh_config() {
-  local bastion_ip wazuh_ip ssh_dir ssh_config tmp_file
-
-  bastion_ip="$(terraform output -raw bastion_public_ip 2>/dev/null || true)"
-  wazuh_ip="$(terraform output -raw wazuh_private_ip 2>/dev/null || true)"
-
-  if [[ -z "$bastion_ip" || -z "$wazuh_ip" ]]; then
-    echo "AVVISO: output SSH Terraform assenti; ~/.ssh/config non aggiornato." >&2
-    return 0
-  fi
-
-  ssh_config="$(resolve_ssh_config)"
-  ssh_dir="$(dirname "$ssh_config")"
-  mkdir -p "$ssh_dir"
-  chmod 700 "$ssh_dir"
-
-  tmp_file="$(mktemp)"
-  if [[ -f "$ssh_config" ]]; then
-    awk '
-      $0 == "# BEGIN labtest-terraform-managed-ssh" { skip=1; next }
-      $0 == "# END labtest-terraform-managed-ssh" { skip=0; next }
-      !skip { print }
-    ' "$ssh_config" > "$tmp_file"
-  fi
-
-  cat >> "$tmp_file" <<EOF
-
-# BEGIN labtest-terraform-managed-ssh
-Host bastion
-    HostName ${bastion_ip}
-    User ubuntu
-    IdentityFile ~/.ssh/id_ed25519
-    IdentitiesOnly yes
-    ForwardAgent yes
-
-Host wazuh
-    HostName ${wazuh_ip}
-    User ubuntu
-    IdentityFile ~/.ssh/id_ed25519
-    IdentitiesOnly yes
-    ProxyJump bastion
-# END labtest-terraform-managed-ssh
-EOF
-
-  mv "$tmp_file" "$ssh_config"
-  chmod 600 "$ssh_config"
-  echo "==> $ssh_config aggiornato con gli IP Terraform"
-}
-
-remove_ssh_config_entries() {
-  local ssh_config tmp_file
-  ssh_config="$(resolve_ssh_config)"
-
-  if [[ ! -f "$ssh_config" ]]; then
-    return 0
-  fi
-
-  tmp_file="$(mktemp)"
-  awk '
-    $0 == "# BEGIN labtest-terraform-managed-ssh" { skip=1; next }
-    $0 == "# END labtest-terraform-managed-ssh" { skip=0; next }
-    !skip { print }
-  ' "$ssh_config" > "$tmp_file"
-
-  mv "$tmp_file" "$ssh_config"
-  chmod 600 "$ssh_config"
-  echo "==> Entry Terraform rimosse da $ssh_config"
-}
-
 echo "==> Terraform format check"
 terraform fmt -check -recursive
 
@@ -174,12 +84,10 @@ case "$MODE" in
     APPLY_COMPLETED_AT="$(date '+%Y-%m-%d %H:%M:%S %Z')"
     echo "==> Terraform apply completato alle $APPLY_COMPLETED_AT"
     rm -f "$TF_PLAN"
-    update_ssh_config
     ;;
   destroy)
     echo "==> Terraform destroy"
     terraform destroy
-    remove_ssh_config_entries
     ;;
 esac
 
