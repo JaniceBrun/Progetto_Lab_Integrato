@@ -259,7 +259,7 @@ Dopo configurazione e verifica di Wazuh e WAF, l'infrastruttura verrà migrata d
 | Bastion | `t3.micro` | 2 vCPU / 1 GiB | 8-20 GiB gp3 | — | Subnet pubblica |
 | WAF | `t3.medium` o `m7i.large` | 2-2 vCPU / 4-8 GiB | 30-50 GiB gp3 | Opzionale 50 GiB gp3 | Subnet pubblica |
 | Juice Shop | `t3.small` o `t3.medium` | 2 vCPU / 2-4 GiB | 20-30 GiB gp3 | — | Subnet privata |
-| Wazuh | `m6i.2xlarge` minimo iniziale | 8 vCPU / 32 GiB | 50-100 GiB gp3 | 500 GiB gp3 o superiore | Subnet privata |
+| Wazuh | `m6i.xlarge` minimo iniziale | 4 vCPU / 16 GiB | 50-100 GiB gp3 | 100 GiB gp3 o superiore | Subnet privata |
 
 Le dimensioni di Wazuh dipendono da numero di agenti, volumi di log e retention. Sono valori iniziali per una singola istanza SIEM e dovranno essere monitorati con CloudWatch.
 
