@@ -82,3 +82,13 @@ Nessun costo aggiuntivo: log e monitoraggio sono gestiti da Wazuh, già incluso 
 
 - Formula: `costo mensile ≈ 0,38 $ × ore + 10,28 $` (`≈ 0,35 € × ore + 9,41 €`)
 - Cambio usato: **1 € = 1,0919 $** (cambio di riferimento BCE del 01/12/2026). AWS fattura in USD, quindi l'importo in euro varia con il cambio del giorno di addebito.
+
+### Totale 24 ore
+
+| Categoria | Calcolo | $/24 ore | €/24 ore |
+|---|---|---|---|
+| EC2 | 0,2938 $/h × 24 h | 7,05 | 6,46 |
+| Backed AMI | voce fissa | 0,85 | 0,78 |
+| Networking | (0,048 + 0,015) $/h × 24 h + 0,48 + 0,90 | 2,89 | 2,65 |
+| Storage | EBS 0,61 (a tempo) + snapshot 7,88 + S3 0,17 | 8,66 | 7,93 |
+| **Totale** | 7,05 + 0,85 + 2,89 + 8,66 | **19,45 $** | **17,81 €** |
