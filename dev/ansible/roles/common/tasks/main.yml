@@ -53,12 +53,14 @@
     path: /etc/ssh/sshd_config
     regexp: '^#?PasswordAuthentication'
     line: 'PasswordAuthentication no'
+  notify: Riavvia SSH
 
 - name: Hardening SSH - disabilita root login
   lineinfile:
     path: /etc/ssh/sshd_config
     regexp: '^#?PermitRootLogin'
     line: 'PermitRootLogin no'
+  notify: Riavvia SSH
 
 - name: Riavvia SSH
   systemd:

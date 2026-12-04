@@ -95,7 +95,7 @@
     chdir: /opt/wazuh-certs
     creates: /opt/wazuh-certs/wazuh-certificates
   register: wazuh_certs_generation
-  changed_when: wazuh_certs_generation.rc == 0
+
 
 - name: Verifica chiave privata della CA Wazuh
   ansible.builtin.stat:
@@ -507,26 +507,16 @@
     paths: /var/ossec/tmp
     patterns:
       - 'vd_*.tar'
+      - 'vd_*.tar.xz'
     file_type: file
   register: wazuh_vd_tar_files
   when: not (wazuh_vulnerability_detection_enabled | bool)
 
-- name: Rimuovi archivi Vulnerability Detector non compressi
+- name: Rimuovi archivi Vulnerability Detector
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: absent
   loop: "{{ wazuh_vd_tar_files.files | default([]) }}"
-  notify: Riavvia wazuh-manager
-  when: not (wazuh_vulnerability_detection_enabled | bool)
-
-- name: Rimuovi directory Vulnerability Detector
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - /var/ossec/queue/vd
-    - /var/ossec/queue/vd_updater
-  notify: Riavvia wazuh-manager
   when: not (wazuh_vulnerability_detection_enabled | bool)
 
 - name: Calcola hash delle credenziali Indexer del Manager
