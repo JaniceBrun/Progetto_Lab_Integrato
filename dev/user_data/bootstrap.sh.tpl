@@ -68,7 +68,13 @@ if [ -f "$WAZUH_VAULT_PASSWORD_FILE" ]; then
   VAULT_ARGS=(--vault-password-file "$WAZUH_VAULT_PASSWORD_FILE")
 fi
 
-exec flock -n /var/lock/ansible-pull-lab.lock /usr/bin/ansible-pull \
+exec 9>/var/lock/ansible-pull-lab.lock
+if ! flock -n 9; then
+  echo "$(date -Is) ansible-pull già in esecuzione, salto questo giro" >> /var/log/ansible-pull.log
+  exit 0
+fi
+
+/usr/bin/ansible-pull \
   "$${VAULT_ARGS[@]}" \
   -U '${repo_url}' \
   -C '${repo_branch}' \
@@ -110,10 +116,12 @@ WantedBy=timers.target
 UNIT
 
 systemctl daemon-reload
-systemctl enable --now ansible-pull-lab.timer
+systemctl enable ansible-pull-lab.timer
 
-# Primo tentativo immediato: il timer riproverà anche dopo un errore.
-/usr/local/bin/ansible-pull-lab || true
+# Primo giro tramite systemd (oneshot: il comando attende la fine del run).
+# Il timer parte solo dopo, così le due esecuzioni non si sovrappongono.
+systemctl start ansible-pull-lab.service || true
+systemctl start ansible-pull-lab.timer
 
 mkdir -p /etc/wazuh
 chmod 0700 /etc/wazuh

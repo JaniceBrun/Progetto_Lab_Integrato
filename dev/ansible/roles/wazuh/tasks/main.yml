@@ -751,15 +751,15 @@
 
 - name: Verifica keystore Filebeat
   ansible.builtin.stat:
-    path: /etc/filebeat/filebeat.keystore
+    path: /var/lib/filebeat/filebeat.keystore
   register: wazuh_filebeat_keystore
 
 - name: Crea keystore Filebeat
   ansible.builtin.command:
     cmd: filebeat keystore create
+    creates: /var/lib/filebeat/filebeat.keystore
   when: not wazuh_filebeat_keystore.stat.exists
   register: wazuh_filebeat_keystore_create
-  changed_when: wazuh_filebeat_keystore_create.rc == 0
   notify: Riavvia filebeat
 
 - name: Leggi marker keystore Filebeat

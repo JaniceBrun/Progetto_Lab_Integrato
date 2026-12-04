@@ -24,3 +24,12 @@ output.elasticsearch:
     - /etc/filebeat/certs/root-ca.pem
   ssl.certificate: /etc/filebeat/certs/filebeat.pem
   ssl.key: /etc/filebeat/certs/filebeat-key.pem
+
+# Filebeat 7.10.2 + glibc >= 2.35 (Ubuntu 22.04+): consente la syscall rseq,
+# altrimenti pthread_create fallisce e il processo va in SIGABRT.
+seccomp:
+  default_action: allow
+  syscalls:
+    - action: allow
+      names:
+        - rseq
