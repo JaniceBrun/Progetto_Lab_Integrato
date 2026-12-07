@@ -12,7 +12,7 @@ Laboratorio integrato Cloud Security & DevSecOps su AWS: una web application vul
 | Internet Gateway | Collega la subnet pubblica a Internet (route `0.0.0.0/0`) |
 | NAT Gateway | In subnet pubblica, permette alle VM private di uscire verso Internet (pacchetti, immagini Docker). Solo traffico iniziato dall'interno |
 | Elastic IP | IP pubblico fisso per VM WAF e VM bastion |
-| Security Group | Un SG per ruolo (`waf`, `app`, `wazuh`, `bastion`); le regole usano come sorgente altri SG, non indirizzi IP |
+| Security Group | Un SG per ruolo (`waf`, `juice`, `wazuh`, `bastion`); le regole usano come sorgente altri SG, non indirizzi IP |
 
 ## Macchine virtuali (Ubuntu)
 
@@ -41,13 +41,13 @@ Il WAF resta sempre davanti a Juice Shop, senza modificare la rete tra le fasi:
 
 | Strumento | Uso | Dove gira |
 | --- | --- | --- |
-| Terraform | Crea rete, Security Group e VM | PC del team |
+| Terraform | Crea rete, Security Group, VM, KMS e VPC Flow Logs (`Infrastructure/Terraform/terraform-lab`) | PC del team |
 | Checkov | Scansiona il codice Terraform e Ansible prima del deploy | PC del team |
-| Ansible (YAML) | Installa e configura le componenti con ruoli `juiceshop`, `waf`, `wazuh`, `wazuh_agent`; distribuisce le chiavi SSH pubbliche | PC del team, tramite il bastion |
-| S3 | Conserva il tfstate (versioning, cifratura, Block Public Access, lock con `use_lockfile`) | Fuori dalla VPC, creato con un mini progetto Terraform separato |
+| Ansible (YAML) | Installa e configura le componenti con ruoli `common`, `juice`, `waf`, `wazuh`, `wazuh_agent` | Sulle VM stesse, in modalità **pull**: cloud-init installa `ansible-pull` e un timer systemd che riallinea la VM al repository ogni 15 minuti |
+| S3 | Conserva il tfstate (versioning, cifratura, Block Public Access, lock con `use_lockfile`) | Fuori dalla VPC, creato con un mini progetto Terraform separato (`Infrastructure/Terraform/terraform-backend`) |
 
 ## Accessi
 
 - **AWS**: un utente IAM (o SSO) per ciascun collega, con MFA. Accesso al bucket tfstate limitato dalle policy IAM.
-- **VM**: ogni persona ha la propria coppia di chiavi SSH. Nel repository ci sono solo le chiavi pubbliche (`ssh_keys/`), le private restano sui PC. Terraform usa una pubblica come chiave di bootstrap, poi Ansible distribuisce tutte le altre su tutte le VM.
+- **VM**: ogni persona ha la propria coppia di chiavi SSH; le private restano sui PC. Terraform registra una chiave pubblica di bootstrap come key pair EC2 e installa le chiavi pubbliche del team (`team_ssh_public_keys`) su tutte le VM via cloud-init; il ruolo Ansible `common` le mantiene allineate.
 - **Pipeline CI/CD** (estensione opzionale): OIDC per l'accesso ad AWS, senza chiavi statiche.

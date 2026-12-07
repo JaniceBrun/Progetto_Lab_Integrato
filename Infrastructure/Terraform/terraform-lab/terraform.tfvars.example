@@ -1,0 +1,37 @@
+aws_region           = "us-east-1"
+availability_zone    = "us-east-1a"
+project              = "its-lab"
+environment          = "lab"
+team_ssh_cidrs       = ["203.0.113.10/32"]
+bootstrap_public_key = "ssh-ed25519 AAAA... chiave-pubblica-bootstrap"
+
+# Chiavi pubbliche del team installate su tutte le VM al primo avvio
+team_ssh_public_keys = [
+  "ssh-ed25519 AAAA... nome.cognome",
+]
+
+# Learner Lab: non si possono creare ruoli IAM, si usa il profilo esistente
+# instance_profile_name = "LabInstanceProfile"
+
+# ansible-pull
+ansible_repo_branch  = "dev"
+ansible_playbook_dir = "dev/ansible"
+
+instance_sizing = {
+  waf = {
+    instance_type = "t3.medium"
+    volume_gb     = 30
+  }
+  bastion = {
+    instance_type = "t3.micro"
+    volume_gb     = 10
+  }
+  juice = {
+    instance_type = "t3.small"
+    volume_gb     = 20
+  }
+  wazuh = {
+    instance_type = "t3.large"
+    volume_gb     = 60
+  }
+}

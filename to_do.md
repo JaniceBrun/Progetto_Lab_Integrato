@@ -2,7 +2,7 @@
 
 ## Priorità 1: allineamento architettura e repository
 
-- [ ] Verificare la struttura finale del repository e definire la cartella di lavoro Terraform definitiva (`Infrastructure/Terraform/Mainterraform` vs root-level `terraform/`)
+- [x] Verificare la struttura finale del repository e definire la cartella di lavoro Terraform definitiva: `Infrastructure/Terraform/terraform-lab` (+ `terraform-backend` per lo state); `dev/` resta l'ambiente di test
 - [ ] Decidere il modello di naming standard per risorse, ambiente e project (`project-environment-*`) e mantenerlo coerente in tutti i moduli
 - [ ] Confermare che i valori di input stabili siano gestiti come variabili per workflow e non come output hardcoded
 - [ ] Stabilire il flusso di backend Terraform dedicato: bucket S3 state, locking, cifratura e policy IAM
