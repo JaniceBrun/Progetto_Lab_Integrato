@@ -79,6 +79,8 @@ module "security_groups" {
   name_prefix = local.name_prefix
   vpc_id      = module.network.vpc_id
   tags        = local.tags
+
+  bastion_allowed_cidrs = var.bastion_allowed_cidrs
 }
 
 module "juice" {
@@ -88,11 +90,11 @@ module "juice" {
   role                = "juice"
   instance_type       = var.juice_instance_type
   volume_gb           = var.juice_volume_gb
-  subnet_id           = module.network.public_subnet_id
+  subnet_id           = module.network.private_subnet_id
   security_group_ids  = [module.security_groups.juice_sg_id]
   key_name            = var.key_name
   lab_role_name       = var.lab_role_name
-  associate_public_ip = true
+  associate_public_ip = false
   user_data           = local.juice_userdata
   tags                = local.tags
 
@@ -152,13 +154,6 @@ module "bastion" {
   tags                = local.tags
 
   depends_on = [module.network, module.security_groups]
-}
-
-resource "aws_eip" "juice" {
-  instance   = module.juice.instance_id
-  domain     = "vpc"
-  depends_on = [module.network]
-  tags       = merge(local.tags, { Name = "${local.name_prefix}-juice-eip" })
 }
 
 resource "aws_eip" "waf" {

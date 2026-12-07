@@ -31,6 +31,11 @@ variable "private_subnet_cidr" {
   default = "10.0.2.0/24"
 }
 
+variable "bastion_allowed_cidrs" {
+  description = "IP pubblici del team (CIDR /32) ammessi in SSH sul bastion"
+  type        = list(string)
+}
+
 variable "key_name" {
   description = "Nome del key pair AWS (senza .pem)"
   type        = string

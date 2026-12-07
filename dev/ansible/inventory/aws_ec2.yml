@@ -17,13 +17,13 @@ compose:
   # VM pubbliche: usa IP pubblico
   ansible_host: public_ip_address
 
-  # Wazuh è in subnet privata: usa IP privato + ProxyJump dal bastion
+  # Wazuh e Juice Shop sono in subnet privata: usa IP privato + ProxyJump dal bastion
   ansible_host: >-
-    private_ip_address if tags.Role == 'wazuh'
+    private_ip_address if tags.Role in ['wazuh', 'juice']
     else public_ip_address
   ansible_ssh_common_args: >-
     '-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ProxyJump=ubuntu@' + hostvars[groups['bastion'][0]]['public_ip_address']
-    if tags.Role == 'wazuh'
+    if tags.Role in ['wazuh', 'juice']
     else '-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
 
 hostnames:

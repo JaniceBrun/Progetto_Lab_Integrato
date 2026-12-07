@@ -10,9 +10,9 @@ output "private_subnet_id" {
   value = module.network.private_subnet_id
 }
 
-output "juice_public_ip" {
-  description = "Elastic IP fisso Juice Shop - http://<ip>:3000"
-  value       = aws_eip.juice.public_ip
+output "juice_private_ip" {
+  description = "IP privato Juice Shop - raggiungibile solo dal WAF (3000) e dal bastion (22)"
+  value       = module.juice.private_ip
 }
 
 output "waf_public_ip" {
