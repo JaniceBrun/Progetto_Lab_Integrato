@@ -1,0 +1,55 @@
+<!--
+  Regole Wazuh per l'audit log JSON di ModSecurity v3 (nginx + OWASP CRS 4).
+  Installate da Ansible in /var/ossec/etc/rules/modsecurity_rules.xml.
+-->
+<group name="modsecurity,waf,web,">
+
+  <!-- Base: qualunque transazione registrata da ModSecurity -->
+  <rule id="100200" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="transaction.producer.modsecurity">ModSecurity</field>
+    <description>ModSecurity: richiesta registrata da $(transaction.client_ip) verso $(transaction.request.uri)</description>
+  </rule>
+
+  <!-- Attacchi riconosciuti dal CRS (tag nel campo messages) -->
+  <rule id="100210" level="8">
+    <if_sid>100200</if_sid>
+    <match>attack-sqli</match>
+    <description>ModSecurity: SQL injection da $(transaction.client_ip) su $(transaction.request.uri)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>attack,sql_injection,</group>
+  </rule>
+
+  <rule id="100211" level="8">
+    <if_sid>100200</if_sid>
+    <match>attack-xss</match>
+    <description>ModSecurity: XSS da $(transaction.client_ip) su $(transaction.request.uri)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>attack,xss,</group>
+  </rule>
+
+  <rule id="100212" level="7">
+    <if_sid>100200</if_sid>
+    <match>attack-lfi|attack-rce|attack-rfi|attack-protocol</match>
+    <description>ModSecurity: attacco web da $(transaction.client_ip) su $(transaction.request.uri)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>attack,</group>
+  </rule>
+
+  <!-- Fase Blue Team (SecRuleEngine On): richiesta bloccata -->
+  <rule id="100220" level="10">
+    <if_sid>100210,100211,100212</if_sid>
+    <field name="transaction.response.http_code">^403$</field>
+    <description>ModSecurity: attacco BLOCCATO (403) da $(transaction.client_ip) su $(transaction.request.uri)</description>
+    <group>waf_block,</group>
+  </rule>
+
+  <!-- Stessa sorgente: 5 attacchi in 2 minuti -->
+  <rule id="100230" level="12" frequency="5" timeframe="120">
+    <if_matched_group>attack</if_matched_group>
+    <same_field>transaction.client_ip</same_field>
+    <description>ModSecurity: attacchi ripetuti dalla stessa sorgente $(transaction.client_ip)</description>
+    <group>attack,brute_force,</group>
+  </rule>
+
+</group>
