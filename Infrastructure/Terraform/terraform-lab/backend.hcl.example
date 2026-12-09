@@ -1,4 +1,4 @@
-bucket       = "its-lab-tfstate-CAMBIAMI-univoco"
+bucket       = "its-lab-lab-tfstate-cambia-qui"
 key          = "lab/terraform.tfstate"
 region       = "us-east-1"
 encrypt      = true

@@ -1,0 +1,56 @@
+name: CI - validation and security
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install security and Ansible linters
+        run: python -m pip install checkov ansible-lint
+
+      - name: Check Terraform formatting
+        working-directory: Infrastructure/Terraform
+        run: terraform fmt -check -recursive
+
+      - name: Validate Terraform configurations
+        shell: bash
+        run: |
+          set -euo pipefail
+          for directory in \
+            Infrastructure/Terraform/terraform-lab \
+            Infrastructure/Terraform/terraform-backend
+          do
+            terraform -chdir="$directory" init -backend=false -input=false
+            terraform -chdir="$directory" validate
+          done
+
+      - name: Scan Terraform with Checkov
+        run: |
+          checkov --directory Infrastructure/Terraform/terraform-lab --framework terraform
+          checkov --directory Infrastructure/Terraform/terraform-backend --framework terraform
+
+      - name: Scan Ansible with Checkov
+        run: checkov --directory dev/ansible --framework ansible
+
+      - name: Lint Ansible
+        run: ansible-lint --profile min dev/ansible

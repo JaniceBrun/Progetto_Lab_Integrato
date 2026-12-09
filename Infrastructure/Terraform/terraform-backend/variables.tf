@@ -6,11 +6,21 @@ variable "aws_region" {
 variable "project" {
   description = "Nome progetto"
   type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", var.project))
+    error_message = "project deve usare caratteri minuscoli, numeri e trattini."
+  }
 }
 
 variable "environment" {
   description = "Ambiente"
   type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", var.environment))
+    error_message = "environment deve usare caratteri minuscoli, numeri e trattini."
+  }
 }
 
 variable "tags" {
@@ -24,8 +34,8 @@ variable "state_bucket_name" {
   type        = string
 
   validation {
-    condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.state_bucket_name))
-    error_message = "Nome bucket S3 non valido."
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.state_bucket_name)) && startswith(var.state_bucket_name, "${var.project}-${var.environment}-")
+    error_message = "Il nome bucket S3 deve essere valido e iniziare con project-environment-."
   }
 }
 

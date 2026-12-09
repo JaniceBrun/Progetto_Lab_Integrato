@@ -292,6 +292,7 @@
   when: not wazuh_security_marker.stat.exists
 
 - name: Verifica la salute dell'Indexer tramite certificato admin
+  # checkov:skip=CKV_ANSIBLE_1: Indexer locale con certificati autofirmati generati sulla VM; autenticazione mTLS con certificato admin
   ansible.builtin.uri:
     url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/health"
     method: GET
@@ -310,6 +311,7 @@
 # Questo blocco viene eseguito subito dopo la health API dell'Indexer:
 # rimuove i blocchi persistenti che impediscono creazione o modifica degli indici.
 - name: Verifica blocchi persistenti dell'Indexer
+  # checkov:skip=CKV_ANSIBLE_1: Indexer locale con certificati autofirmati generati sulla VM; autenticazione mTLS con certificato admin
   ansible.builtin.uri:
     url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/settings?include_defaults=true"
     method: GET
@@ -321,6 +323,7 @@
   register: wazuh_cluster_settings
 
 - name: Rimuovi blocchi persistenti se presenti
+  # checkov:skip=CKV_ANSIBLE_1: Indexer locale con certificati autofirmati generati sulla VM; autenticazione mTLS con certificato admin
   ansible.builtin.uri:
     url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/settings"
     method: PUT
@@ -840,6 +843,7 @@
     fail_msg: "Uno o più servizi Wazuh/Filebeat non sono attivi."
 
 - name: Verifica salute finale dell'Indexer
+  # checkov:skip=CKV_ANSIBLE_1: Indexer locale con certificati autofirmati generati sulla VM; autenticazione mTLS con certificato admin
   ansible.builtin.uri:
     url: "https://{{ wazuh_indexer_network_host }}:9200/_cluster/health"
     method: GET

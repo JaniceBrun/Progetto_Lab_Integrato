@@ -1,0 +1,262 @@
+name: CD - deploy or destroy infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Operation to run against the dev environment
+        required: true
+        type: choice
+        options:
+          - apply
+          - destroy
+        default: apply
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    uses: ./.github/workflows/ci.yml
+
+  plan:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      TF_STATE_KEY: ${{ vars.TF_STATE_KEY }}
+      TF_STATE_KMS_KEY_ID: ${{ vars.TF_STATE_KMS_KEY_ID }}
+      TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+      TF_VAR_availability_zone: ${{ vars.AVAILABILITY_ZONE }}
+      TF_VAR_project: ${{ vars.PROJECT }}
+      TF_VAR_environment: dev
+      TF_VAR_team_ssh_cidrs: ${{ vars.TEAM_SSH_CIDRS }}
+      TF_VAR_bootstrap_public_key: ${{ secrets.BOOTSTRAP_PUBLIC_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check required deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in AWS_ACCOUNT_ID AWS_ROLE_ARN AWS_REGION TF_STATE_BUCKET \
+            TF_STATE_KEY TF_STATE_KMS_KEY_ID TF_VAR_availability_zone \
+            TF_VAR_project TF_VAR_team_ssh_cidrs TF_VAR_bootstrap_public_key
+          do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required GitHub variable or secret: $name"
+              exit 1
+            fi
+          done
+          [[ "$AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || {
+            echo "::error::AWS_ACCOUNT_ID must contain 12 digits"
+            exit 1
+          }
+          [[ "$AWS_ROLE_ARN" == "arn:aws:iam::$AWS_ACCOUNT_ID:role/"* ]] || {
+            echo "::error::AWS_ROLE_ARN must belong to AWS_ACCOUNT_ID"
+            exit 1
+          }
+          [[ "$TF_STATE_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || {
+            echo "::error::TF_STATE_BUCKET is not a valid S3 bucket name"
+            exit 1
+          }
+          [[ "$TF_STATE_KEY" =~ ^[A-Za-z0-9_./-]+$ ]] || {
+            echo "::error::TF_STATE_KEY contains unsupported characters"
+            exit 1
+          }
+          [[ "$TF_STATE_KMS_KEY_ID" == "arn:aws:kms:"*":key/"* ]] || {
+            echo "::error::TF_STATE_KMS_KEY_ID must be a KMS key ARN"
+            exit 1
+          }
+
+      - name: Configure AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: gha-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Verify AWS account
+        run: |
+          actual_account="$(aws sts get-caller-identity --query Account --output text)"
+          if [[ "$actual_account" != "$AWS_ACCOUNT_ID" ]]; then
+            echo "::error::OIDC role resolved to AWS account $actual_account, expected $AWS_ACCOUNT_ID"
+            exit 1
+          fi
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - name: Initialize Terraform backend
+        working-directory: Infrastructure/Terraform/terraform-lab
+        run: |
+          set -euo pipefail
+          printf 'bucket = "%s"\nkey = "%s"\nregion = "%s"\nencrypt = true\nkms_key_id = "%s"\nuse_lockfile = true\n' \
+            "$TF_STATE_BUCKET" "$TF_STATE_KEY" "$AWS_REGION" "$TF_STATE_KMS_KEY_ID" \
+            > "$RUNNER_TEMP/backend.hcl"
+          terraform init -input=false -backend-config="$RUNNER_TEMP/backend.hcl"
+
+      - name: Create Terraform plan
+        working-directory: Infrastructure/Terraform/terraform-lab
+        env:
+          OPERATION: ${{ inputs.operation }}
+        run: |
+          set -euo pipefail
+          if [[ "$OPERATION" == "destroy" ]]; then
+            terraform plan -destroy -input=false -out="$RUNNER_TEMP/tfplan"
+          else
+            terraform plan -input=false -out="$RUNNER_TEMP/tfplan"
+          fi
+
+      - name: Upload plan for the protected apply job
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-${{ github.run_id }}
+          path: ${{ runner.temp }}/tfplan
+          retention-days: 1
+
+  apply:
+    needs: plan
+    if: ${{ inputs.operation == 'apply' }}
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      TF_STATE_KEY: ${{ vars.TF_STATE_KEY }}
+      TF_STATE_KMS_KEY_ID: ${{ vars.TF_STATE_KMS_KEY_ID }}
+      TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+      TF_VAR_availability_zone: ${{ vars.AVAILABILITY_ZONE }}
+      TF_VAR_project: ${{ vars.PROJECT }}
+      TF_VAR_environment: dev
+      TF_VAR_team_ssh_cidrs: ${{ vars.TEAM_SSH_CIDRS }}
+      TF_VAR_bootstrap_public_key: ${{ secrets.BOOTSTRAP_PUBLIC_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: gha-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Verify AWS account
+        run: |
+          actual_account="$(aws sts get-caller-identity --query Account --output text)"
+          if [[ "$actual_account" != "$AWS_ACCOUNT_ID" ]]; then
+            echo "::error::OIDC role resolved to an unexpected AWS account"
+            exit 1
+          fi
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - name: Initialize Terraform backend
+        working-directory: Infrastructure/Terraform/terraform-lab
+        run: |
+          set -euo pipefail
+          printf 'bucket = "%s"\nkey = "%s"\nregion = "%s"\nencrypt = true\nkms_key_id = "%s"\nuse_lockfile = true\n' \
+            "$TF_STATE_BUCKET" "$TF_STATE_KEY" "$AWS_REGION" "$TF_STATE_KMS_KEY_ID" \
+            > "$RUNNER_TEMP/backend.hcl"
+          terraform init -input=false -backend-config="$RUNNER_TEMP/backend.hcl"
+
+      - name: Download approved plan
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan-${{ github.run_id }}
+          path: ${{ runner.temp }}/terraform-plan
+
+      - name: Apply Terraform plan
+        working-directory: Infrastructure/Terraform/terraform-lab
+        run: terraform apply -input=false -auto-approve "$RUNNER_TEMP/terraform-plan/tfplan"
+
+      - name: Export Terraform outputs and Ansible inventory
+        working-directory: Infrastructure/Terraform/terraform-lab
+        run: |
+          terraform output -json > "$RUNNER_TEMP/terraform-output.json"
+          terraform output -raw ansible_inventory > "$RUNNER_TEMP/ansible-inventory.yml"
+
+      - name: Upload deployment outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-outputs-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/terraform-output.json
+            ${{ runner.temp }}/ansible-inventory.yml
+          retention-days: 7
+
+  destroy:
+    needs: plan
+    if: ${{ inputs.operation == 'destroy' }}
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      TF_STATE_KEY: ${{ vars.TF_STATE_KEY }}
+      TF_STATE_KMS_KEY_ID: ${{ vars.TF_STATE_KMS_KEY_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: gha-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Verify AWS account
+        run: |
+          actual_account="$(aws sts get-caller-identity --query Account --output text)"
+          if [[ "$actual_account" != "$AWS_ACCOUNT_ID" ]]; then
+            echo "::error::OIDC role resolved to an unexpected AWS account"
+            exit 1
+          fi
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - name: Initialize Terraform backend
+        working-directory: Infrastructure/Terraform/terraform-lab
+        run: |
+          set -euo pipefail
+          printf 'bucket = "%s"\nkey = "%s"\nregion = "%s"\nencrypt = true\nkms_key_id = "%s"\nuse_lockfile = true\n' \
+            "$TF_STATE_BUCKET" "$TF_STATE_KEY" "$AWS_REGION" "$TF_STATE_KMS_KEY_ID" \
+            > "$RUNNER_TEMP/backend.hcl"
+          terraform init -input=false -backend-config="$RUNNER_TEMP/backend.hcl"
+
+      - name: Download approved plan
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan-${{ github.run_id }}
+          path: ${{ runner.temp }}/terraform-plan
+
+      - name: Apply destroy plan
+        working-directory: Infrastructure/Terraform/terraform-lab
+        run: terraform apply -input=false -auto-approve "$RUNNER_TEMP/terraform-plan/tfplan"

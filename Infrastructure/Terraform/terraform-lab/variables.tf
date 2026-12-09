@@ -11,11 +11,21 @@ variable "availability_zone" {
 variable "project" {
   description = "Nome progetto"
   type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", var.project))
+    error_message = "project deve usare caratteri minuscoli, numeri e trattini."
+  }
 }
 
 variable "environment" {
   description = "Ambiente"
   type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", var.environment))
+    error_message = "environment deve usare caratteri minuscoli, numeri e trattini."
+  }
 }
 
 variable "tags" {
