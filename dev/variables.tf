@@ -34,6 +34,7 @@ variable "private_subnet_cidr" {
 variable "bastion_allowed_cidrs" {
   description = "IP pubblici del team (CIDR /32) ammessi in SSH sul bastion"
   type        = list(string)
+  default     = ["0.0.0.0/0"]
 }
 
 variable "key_name" {

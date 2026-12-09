@@ -13,6 +13,13 @@ SecAuditLogType Serial
 SecAuditLogFormat JSON
 SecAuditLog /var/log/modsec_audit.log
 
+SecRule REQUEST_HEADERS:Content-Type "^(?:application(?:/soap\+|/)|text/)xml" \
+  "id:200000,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=XML"
+SecRule REQUEST_HEADERS:Content-Type "^application/json" \
+  "id:200001,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+SecRule REQBODY_ERROR "!@eq 0" \
+  "id:200002,phase:2,t:none,log,deny,status:400,msg:'Failed to parse request body.',logdata:'%{reqbody_error_msg}',severity:2"
+  
 # OWASP Core Rule Set
 Include /etc/nginx/modsecurity-crs/crs-setup.conf
 Include /etc/nginx/modsecurity-crs/rules/*.conf

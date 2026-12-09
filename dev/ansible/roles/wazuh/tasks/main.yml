@@ -604,6 +604,16 @@
     state: started
     daemon_reload: true
 
+# Regole di detection per l'audit log JSON di ModSecurity inviato dall'agente WAF.
+- name: Installa regole Wazuh per ModSecurity
+  ansible.builtin.copy:
+    src: modsecurity_rules.xml
+    dest: /var/ossec/etc/rules/modsecurity_rules.xml
+    owner: root
+    group: wazuh
+    mode: "0660"
+  notify: Riavvia wazuh-manager
+
 - name: Crea directory dei certificati della Dashboard
   ansible.builtin.file:
     path: /etc/wazuh-dashboard/certs
