@@ -28,7 +28,7 @@ resource "aws_instance" "this" {
   subnet_id                   = var.subnet_id
   vpc_security_group_ids      = var.security_group_ids
   iam_instance_profile        = aws_iam_instance_profile.this.name
-  key_name                    = var.key_name != "" ? var.key_name : null
+  key_name                    = var.key_name
   associate_public_ip_address = var.associate_public_ip
   user_data                   = var.user_data != "" ? var.user_data : null
   user_data_replace_on_change = true

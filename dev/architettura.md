@@ -130,9 +130,9 @@ Il ruolo `LabRole` non viene creato dal Terraform di `testtf2`; viene solo cerca
 
 ### 2.7 Key Pair
 
-Viene indicato il nome AWS `miaokey`, collegato a un Key Pair già esistente. Non viene creata una coppia privata/pubblica dal Terraform. Un EC2 Key Pair non ha normalmente costo.
+Non viene usato alcun EC2 Key Pair (`key_name` = null). Le chiavi pubbliche del team sono nei file `dev/ssh_keys/*.pub` e vengono scritte in `/home/ubuntu/.ssh/authorized_keys` dallo user_data al primo avvio. Per aggiungere una persona basta aggiungere il suo file `.pub` (le istanze vengono ricreate al successivo apply).
 
-La chiave privata `.pem` non è una risorsa AWS fatturabile. Deve restare locale e protetta.
+Ogni chiave privata resta solo sul PC del proprietario e non va mai inserita nel repository.
 
 ### 2.8 User data e bootstrap
 
@@ -158,7 +158,6 @@ Queste componenti vengono associate o calcolate da AWS/EC2 ma non sono risorse T
 - scheda di rete primaria delle istanze (ENI);
 - risoluzione DNS della VPC;
 - event/metadata EC2;
-- Key Pair esistente `miaokey`;
 - ruolo IAM preesistente `LabRole`.
 
 Le ENI non hanno in genere costo separato quando usate dalle EC2. DNS risoluto dentro la VPC non produce in genere un costo separato rilevante.

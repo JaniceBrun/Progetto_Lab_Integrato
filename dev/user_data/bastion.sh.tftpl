@@ -1,0 +1,17 @@
+#!/bin/bash
+# Chiavi SSH del team (da ssh_keys/*.pub), installate per prime: nessuna key pair AWS.
+install -d -m 700 -o ubuntu -g ubuntu /home/ubuntu/.ssh
+cat >> /home/ubuntu/.ssh/authorized_keys <<'EOF'
+%{ for k in team_keys ~}
+${k}
+%{ endfor ~}
+EOF
+chown ubuntu:ubuntu /home/ubuntu/.ssh/authorized_keys
+chmod 600 /home/ubuntu/.ssh/authorized_keys
+
+set -Eeuo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+
+apt-get update -y
+apt-get install -y ansible git

@@ -21,7 +21,7 @@ output "waf_public_ip" {
 }
 
 output "bastion_public_ip" {
-  description = "Elastic IP fisso bastion - ssh -i miaokey.pem ubuntu@<ip>"
+  description = "Elastic IP fisso bastion - ssh -i ~/.ssh/<tua_chiave> ubuntu@<ip>"
   value       = aws_eip.bastion.public_ip
 }
 
@@ -32,5 +32,25 @@ output "wazuh_private_ip" {
 
 output "ssh_wazuh" {
   description = "Comando SSH per raggiungere Wazuh tramite bastion"
-  value       = "ssh -i miaokey.pem -J ubuntu@${aws_eip.bastion.public_ip} ubuntu@${module.wazuh.private_ip}"
+  value       = "ssh -J ubuntu@${aws_eip.bastion.public_ip} ubuntu@${module.wazuh.private_ip}"
+}
+
+output "instance_ids" {
+  description = "ID delle istanze EC2"
+  value = {
+    bastion   = module.bastion.instance_id
+    waf       = module.waf.instance_id
+    juiceshop = module.juice.instance_id
+    wazuh     = module.wazuh.instance_id
+  }
+}
+
+output "private_ips" {
+  description = "IP privati delle istanze EC2"
+  value = {
+    bastion   = module.bastion.private_ip
+    waf       = module.waf.private_ip
+    juiceshop = module.juice.private_ip
+    wazuh     = module.wazuh.private_ip
+  }
 }

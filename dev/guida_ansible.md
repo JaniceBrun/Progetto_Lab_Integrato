@@ -235,7 +235,7 @@ Il file deve essere leggibile solo da `root` e dal gruppo `wazuh-dashboard`, con
 Dal PC locale, sostituire `<IP_BASTION>` con l'IP pubblico del bastion:
 
 ```bash
-ssh -i miaokey.pem -L 8443:10.0.2.10:443 -J ubuntu@<IP_BASTION> ubuntu@10.0.2.10
+ssh -L 8443:10.0.2.10:443 -J ubuntu@<IP_BASTION> ubuntu@10.0.2.10
 ```
 
 Non chiudere questa sessione SSH. Nel browser aprire:
