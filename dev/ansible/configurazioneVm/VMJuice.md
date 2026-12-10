@@ -103,3 +103,48 @@ Dall'esterno:
 curl -I http://<IP_PUBBLICO_JUICE>:3000/
 curl -I http://<IP_PUBBLICO_JUICE>/
 ```
+
+## 9 dicembre 2026 — modifiche dal 30 novembre
+
+Riepilogo delle modifiche introdotte dopo l'ultima sessione documentata (commit dal 30/11 al 10/12).
+
+### Rete e Terraform
+
+- La VM Juice Shop è stata spostata nella **subnet privata** (`associate_public_ip = false`).
+- Rimossa l'Elastic IP dedicata (`aws_eip.juice`) e l'output `juice_public_ip`, sostituito da `juice_private_ip`.
+- L'accesso a Internet (apt, immagine Docker) avviene ora tramite **NAT Gateway**.
+- Security group riscritto (`modules/security_groups/sg-rules.tf`): in ingresso sono ammessi solo la porta 3000 dal security group del WAF e la porta 22 dal security group del bastion. Le porte 80, 443 e 3000 non sono più esposte su Internet.
+- In uscita: 1514/1515 verso Wazuh, 80/443 verso Internet.
+- L'inventario dinamico (`inventory/aws_ec2.yml`) raggiunge ora anche Juice Shop tramite IP privato e ProxyJump dal bastion.
+
+### Bootstrap (user data)
+
+- Template rinominato in `user_data/bootstrap.sh.tftpl`; i finali di riga CRLF vengono normalizzati in LF da Terraform.
+- Le chiavi SSH del team sono lette da `dev/ssh_keys/*.pub` (alessandro, janice, marco, sara, yousef) e installate come prima operazione; non viene più usata una key pair AWS (`key_name = null`).
+- Aggiunto logrotate per `/var/log/ansible-pull.log` (giornaliero, 7 rotazioni, compressione).
+- Il runner `ansible-pull-lab` usa un lock (`flock`) su `/var/lock/ansible-pull-lab.lock`: se un giro è già in corso, il nuovo viene saltato e registrato nel log.
+- Il primo giro parte tramite `systemctl start ansible-pull-lab.service`; il timer viene avviato solo dopo, per evitare esecuzioni sovrapposte.
+- Branch di ansible-pull: `dev` (dopo un test temporaneo sul branch `fix-chiavi`).
+
+### Ruolo `common`
+
+- Pulizia della cache APT e dei download parziali prima e dopo l'upgrade, per evitare l'esaurimento del disco.
+- Il riavvio di SSH è stato spostato in un handler, eseguito solo se `sshd_config` cambia.
+
+### Nessuna modifica
+
+Ruoli `juice` e `wazuh_agent` invariati: container, nginx e raccolta dei log Docker restano come documentato.
+
+### Verifica
+
+```bash
+# dal PC, tramite bastion
+ssh -J ubuntu@<IP_BASTION> ubuntu@<IP_PRIVATO_JUICE>
+# sulla VM
+sudo docker ps
+curl -I http://127.0.0.1:3000/
+sudo systemctl status wazuh-agent --no-pager
+sudo cat /etc/logrotate.d/ansible-pull-lab
+```
+
+Dall'esterno l'applicazione si raggiunge solo attraverso il WAF: `http://<IP_PUBBLICO_WAF>/`.

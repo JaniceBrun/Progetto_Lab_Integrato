@@ -104,3 +104,48 @@ https://localhost:8443
 ```
 
 Controllare sul PC che il tunnel resti attivo e che la Dashboard risponda dopo l'avvio Wazuh.
+
+## 9 dicembre 2026 — modifiche dal 30 novembre
+
+Riepilogo delle modifiche introdotte dopo l'ultima sessione documentata (commit dal 30/11 al 10/12).
+
+### Bootstrap (user data)
+
+- Lo user data non è più scritto inline in `main.tf`: ora è il template `user_data/bastion.sh.tftpl`.
+- Le chiavi SSH pubbliche del team sono lette da `dev/ssh_keys/*.pub` (alessandro, janice, marco, sara, yousef) e installate in `authorized_keys` come prima operazione, prima di apt.
+- Per aggiungere una persona basta inserire il suo file `.pub` in `dev/ssh_keys/` e rifare l'apply: la VM viene ricreata (`user_data_replace_on_change = true`).
+- Non viene più usata una key pair AWS (`key_name = null`): il file `miaokey.pem` non serve più. Ognuno usa la propria chiave privata.
+- Il bastion continua a installare solo `ansible` e `git`: niente ansible-pull e niente agent Wazuh.
+
+### Rete
+
+- Il bastion è l'unico punto di accesso amministrativo alla subnet privata, che ora contiene **Wazuh e Juice Shop**.
+- Nuova variabile `bastion_allowed_cidrs` per limitare l'SSH ai soli IP del team (default `0.0.0.0/0`).
+- In uscita: 22 verso WAF, Juice Shop e Wazuh; 443 verso Wazuh per il tunnel della Dashboard; 80/443 verso Internet.
+
+### Configurazione SSH aggiornata (PC)
+
+```text
+Host bastion
+    HostName <IP_PUBBLICO_BASTION>
+    User ubuntu
+    IdentityFile ~/.ssh/<tua_chiave>
+    IdentitiesOnly yes
+
+Host wazuh
+    HostName <IP_PRIVATO_WAZUH>
+    User ubuntu
+    IdentityFile ~/.ssh/<tua_chiave>
+    IdentitiesOnly yes
+    ProxyJump bastion
+```
+
+Gli IP cambiano a ogni nuova creazione delle VM: si leggono con `terraform output`.
+
+### Tunnel per la Dashboard Wazuh
+
+```bash
+ssh -N -L 8443:<IP_PRIVATO_WAZUH>:443 bastion
+```
+
+`-N` tiene aperto solo il tunnel, senza shell: il terminale resta fermo ed è il comportamento previsto. La Dashboard è su `https://localhost:8443`. `./build.sh apply` stampa il comando con gli IP correnti.

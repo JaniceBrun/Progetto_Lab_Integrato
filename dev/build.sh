@@ -96,3 +96,25 @@ run_ansible_checks
 echo "==> Completato"
 echo "Le VM eseguono ansible-pull autonomamente tramite cloud-init/timer."
 echo "Per rilanciare manualmente da una singola VM: sudo systemctl start ansible-pull-lab.service"
+
+print_wazuh_access() {
+  local bastion_ip wazuh_ip
+  bastion_ip="$(terraform output -raw bastion_public_ip 2>/dev/null)" || return 0
+  wazuh_ip="$(terraform output -raw wazuh_private_ip 2>/dev/null)" || return 0
+  [[ -n "$bastion_ip" && -n "$wazuh_ip" ]] || return 0
+
+  echo
+  echo "==> Accesso a Wazuh Dashboard (tunnel SSH tramite bastion)"
+  echo "    1. In un terminale dedicato (lasciarlo aperto):"
+  echo "         ssh -N -L 8443:${wazuh_ip}:443 ubuntu@${bastion_ip}"
+  echo "    2. Aprire nel browser: https://localhost:8443"
+  echo "       Il certificato è autofirmato: accettare l'avviso del browser."
+  echo "    3. Utente: admin - password generata sulla VM, leggibile con:"
+  echo "         ssh -J ubuntu@${bastion_ip} ubuntu@${wazuh_ip} 'sudo cat /etc/wazuh-dashboard/.wazuh_admin_pass'"
+  echo "    Dopo l'apply ansible-pull impiega alcuni minuti: se il file password non esiste"
+  echo "    ancora, l'installazione è in corso (sudo journalctl -u ansible-pull-lab.service -f)."
+}
+
+if [[ "$MODE" == "apply" ]]; then
+  print_wazuh_access
+fi

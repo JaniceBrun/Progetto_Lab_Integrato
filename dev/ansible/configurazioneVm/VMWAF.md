@@ -117,3 +117,45 @@ Dall'esterno:
 ```bash
 curl -I http://<IP_PUBBLICO_WAF>/
 ```
+
+## 9 dicembre 2026 — modifiche dal 30 novembre
+
+Riepilogo delle modifiche introdotte dopo l'ultima sessione documentata (commit dal 30/11 al 10/12).
+
+### Rete e Terraform
+
+- Il WAF è ora l'**unico ingresso pubblico** dell'applicazione: Juice Shop è in subnet privata e accetta la porta 3000 solo dal security group del WAF.
+- Security group in ingresso: 80 e 443 da Internet, 22 dal bastion e 22 da Internet (SSH diretto del team).
+- Security group in uscita: 3000 verso Juice Shop, 1514/1515 verso Wazuh, 80/443 verso Internet.
+- Elastic IP fisso del WAF esposto nell'output `waf_public_ip`.
+
+### Bootstrap (user data)
+
+Stesse modifiche del bootstrap comune (vedi `VMJuice.md`): chiavi del team da `dev/ssh_keys/*.pub`, nessuna key pair AWS, logrotate per il log di ansible-pull, lock con `flock`, primo giro tramite systemd e branch `dev`.
+
+### ModSecurity
+
+- **Correzione della documentazione:** `SecRuleEngine` risulta impostato su `On` (`roles/waf/defaults/main.yml`, `modsec_engine: "On"`), non `Off` come indicato nella sezione del 19 novembre.
+- Aggiunte al template `modsecurity.conf.j2` le regole di parsing del body prima dell'OWASP CRS:
+  - `200000`: body XML (`Content-Type` xml) analizzato con il processore XML;
+  - `200001`: body JSON (`Content-Type: application/json`) analizzato con il processore JSON;
+  - `200002`: se il parsing del body fallisce (`REQBODY_ERROR`), la richiesta viene bloccata con HTTP 400.
+
+### Integrazione con Wazuh
+
+Sul Manager Wazuh sono state installate regole dedicate all'audit log JSON di ModSecurity inviato dall'agente del WAF (dettagli in `VMWazuh.md`).
+
+### Ruolo `common`
+
+Pulizia della cache APT prima e dopo l'upgrade; riavvio di SSH tramite handler, solo se `sshd_config` cambia.
+
+### Verifica
+
+```bash
+sudo grep -nE 'SecRuleEngine|id:20000[0-2]' /etc/modsecurity/modsecurity.conf
+sudo nginx -t
+curl -I http://127.0.0.1/
+# test di blocco (atteso 400): JSON non valido
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/json' -d '{bad' http://127.0.0.1/
+sudo tail -n 20 /var/log/modsec_audit.log
+```

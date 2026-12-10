@@ -432,3 +432,83 @@ sudo systemctl status wazuh-indexer wazuh-manager wazuh-dashboard filebeat --no-
 sudo ss -lntp | grep -E ':(1514|1515|9200|443)\b'
 curl -k https://127.0.0.1:9200/_cluster/settings?include_defaults=true
 ```
+
+## 9 dicembre 2026 — modifiche dal 30 novembre
+
+Riepilogo delle modifiche introdotte dopo l'ultima sessione documentata (commit dal 30/11 al 10/12).
+
+### Infrastruttura
+
+- Istanza portata da `t3.medium` a **`t3.large`** (8 GB di RAM) per i problemi di memoria di Indexer, Manager e Dashboard.
+- Security group: in ingresso 1514/1515 dal WAF e da Juice Shop, 22 e 443 solo dal bastion; in uscita 80/443 verso Internet tramite NAT.
+- Bootstrap comune aggiornato come nelle altre VM: chiavi del team da `dev/ssh_keys/*.pub`, logrotate per il log di ansible-pull, lock con `flock`, primo giro tramite systemd e branch `dev`.
+
+### Password amministratore
+
+- Se `wazuh_indexer_admin_password` non arriva da Vault o da extra var, il ruolo genera una password casuale **una sola volta** e la salva in `/etc/wazuh-dashboard/.wazuh_admin_pass`.
+- La password viene applicata all'Indexer con lo strumento ufficiale `wazuh-passwords-tool.sh` (4.14). Un marker con l'hash della password evita di riapplicarla a ogni giro.
+- Prima di questa modifica il play falliva sull'assert delle credenziali vuote.
+- Rimosso il task che impostava `/etc/wazuh-dashboard` a `root 0700`.
+
+### Connettore Indexer del Manager
+
+- Il blocco `<indexer>` di `ossec.conf` punta all'IP privato dell'Indexer, con certificati in `/etc/wazuh-manager/certs`.
+- Username e password vengono scritti nel keystore del Manager, in modo idempotente tramite marker con hash.
+- Al posto di `127.0.0.1` viene usato `wazuh_indexer_network_host`, perché l'Indexer ascolta solo sull'IP privato.
+
+### Filebeat
+
+- Versione fissata `7.10.2*` dal repository Wazuh; template e modulo ufficiali Wazuh 4.14.
+- Nuovo template `filebeat.yml.j2`: solo gli alert (`archives` disattivato), endpoint `https://<IP_PRIVATO>:9200`, mutual TLS con il certificato dedicato `filebeat.pem`.
+- Credenziali nel keystore Filebeat, idempotenti tramite marker.
+- Aggiunta l'eccezione seccomp per la syscall `rseq`: senza di essa Filebeat 7.10.2 va in SIGABRT su Ubuntu 22.04 e versioni successive.
+- Verifica dell'output verso l'Indexer (`filebeat test output`) al termine della configurazione.
+
+### Spazio disco e robustezza
+
+- **Vulnerability Detector disattivato** (`wazuh_vulnerability_detection_enabled: false`) per evitare la decompressione del feed sul disco da 30 GB; gli archivi già scaricati vengono rimossi.
+- Controllo dello spazio libero minimo su `/` all'inizio e alla fine del ruolo.
+- Rimozione di tutti i blocchi persistenti dell'Indexer (non solo `cluster.blocks.create_index`).
+- Controlli finali: servizi Wazuh attivi e health dell'Indexer.
+- Idempotenza: eliminata la cancellazione di `queue/vd` e `vd_updater`, che il Manager ricrea all'avvio e che causava un riavvio di `wazuh-manager` a ogni giro di ansible-pull.
+- Ruolo `common`: pulizia della cache APT prima e dopo l'upgrade; riavvio di SSH tramite handler.
+
+### Regole ModSecurity
+
+Installato `/var/ossec/etc/rules/modsecurity_rules.xml` (`root:wazuh`, `0660`, riavvio del Manager tramite handler) per l'audit log JSON inviato dal WAF:
+
+| ID | Livello | Evento |
+|---|---|---|
+| 100200 | 3 | Transazione registrata da ModSecurity |
+| 100210 | 8 | SQL injection (tag `attack-sqli`) |
+| 100211 | 8 | XSS (tag `attack-xss`) |
+| 100212 | 7 | Altro attacco web riconosciuto dal CRS |
+| 100220 | 10 | Attacco bloccato (HTTP 403) |
+| 100230 | 12 | 5 attacchi in 120 secondi dalla stessa sorgente |
+
+### Stato verificato il 10 dicembre 2026
+
+Agent registrati e attivi: `000` (Manager), `001` WAF (`10.0.1.80`) e `002` Juice Shop (`10.0.2.169`). Il bastion non ha un agent.
+
+### Accesso alla Dashboard
+
+```bash
+# tunnel (lasciare aperto)
+ssh -N -L 8443:<IP_PRIVATO_WAZUH>:443 ubuntu@<IP_BASTION>
+# browser: https://localhost:8443 - utente admin, password con:
+ssh -J ubuntu@<IP_BASTION> ubuntu@<IP_PRIVATO_WAZUH> 'sudo cat /etc/wazuh-dashboard/.wazuh_admin_pass'
+```
+
+Le stesse istruzioni, con gli IP correnti, vengono stampate da `./build.sh apply` al termine.
+
+### Verifica
+
+```bash
+sudo systemctl status wazuh-indexer wazuh-manager wazuh-dashboard filebeat --no-pager
+sudo filebeat test output -c /etc/filebeat/filebeat.yml
+sudo grep -n 'rseq' /etc/filebeat/filebeat.yml
+sudo grep -nA3 '<vulnerability-detection>' /var/ossec/etc/ossec.conf
+sudo ls -l /var/ossec/etc/rules/modsecurity_rules.xml
+sudo /var/ossec/bin/agent_control -l
+df -h /
+```
