@@ -38,9 +38,9 @@ variable "bastion_allowed_cidrs" {
 }
 
 variable "key_name" {
-  description = "Nome del key pair AWS (senza .pem)"
+  description = "Key pair AWS opzionale (lasciare null: le chiavi arrivano da ssh_keys/)"
   type        = string
-  default     = ""
+  default     = null
 }
 
 variable "lab_role_name" {

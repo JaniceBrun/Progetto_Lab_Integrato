@@ -8,58 +8,44 @@ locals {
     ManagedBy   = "Terraform"
   }
 
-  waf_userdata = templatefile("${path.module}/user_data/bootstrap.sh.tpl", {
+  # Chiavi pubbliche del team: un file .pub per persona in dev/ssh_keys/.
+  team_keys = [
+    for f in fileset("${path.module}/ssh_keys", "*.pub") :
+    trimspace(file("${path.module}/ssh_keys/${f}"))
+  ]
+
+  # Con core.autocrlf=true su Windows i template vengono letti con CRLF:
+  # si normalizza a LF, altrimenti lo shebang e le chiavi si rompono sulla VM.
+  waf_userdata = replace(templatefile("${path.module}/user_data/bootstrap.sh.tftpl", {
+    team_keys        = local.team_keys
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
     repo_branch      = "dev"
     playbook         = "waf.yml"
     wazuh_manager_ip = module.wazuh.private_ip
     juiceshop_ip     = module.juice.private_ip
-  })
+  }), "\r\n", "\n")
 
-  wazuh_userdata = templatefile("${path.module}/user_data/bootstrap.sh.tpl", {
+  wazuh_userdata = replace(templatefile("${path.module}/user_data/bootstrap.sh.tftpl", {
+    team_keys        = local.team_keys
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
     repo_branch      = "dev"
     playbook         = "wazuh.yml"
     wazuh_manager_ip = ""
     juiceshop_ip     = ""
-  })
+  }), "\r\n", "\n")
 
-  bastion_userdata = <<-EOF
-    #!/bin/bash
-    set -Eeuo pipefail
+  bastion_userdata = replace(templatefile("${path.module}/user_data/bastion.sh.tftpl", {
+    team_keys = local.team_keys
+  }), "\r\n", "\n")
 
-    export DEBIAN_FRONTEND=noninteractive
-
-    mkdir -p /home/ubuntu/.ssh
-    chmod 700 /home/ubuntu/.ssh
-    chown ubuntu:ubuntu /home/ubuntu/.ssh
-    touch /home/ubuntu/.ssh/authorized_keys
-    chmod 600 /home/ubuntu/.ssh/authorized_keys
-    chown ubuntu:ubuntu /home/ubuntu/.ssh/authorized_keys
-
-    grep -qxF 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIANI89MdEkKMcZYadmcCQ9YJEEAPXCb8+QjChd7d4GmP marco_progettolab' /home/ubuntu/.ssh/authorized_keys || \
-      echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIANI89MdEkKMcZYadmcCQ9YJEEAPXCb8+QjChd7d4GmP marco_progettolab' >> /home/ubuntu/.ssh/authorized_keys
-
-    grep -qxF 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHYfUpoFu9qKnWWakZSRPCL7XOkrbiZZURXleIcc0yJw sara.progetto' /home/ubuntu/.ssh/authorized_keys || \
-      echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHYfUpoFu9qKnWWakZSRPCL7XOkrbiZZURXleIcc0yJw sara.progetto' >> /home/ubuntu/.ssh/authorized_keys
-
-    grep -qxF 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK9GBRnl3PwUOULGi6bCVHK+r5EAFd6l7aeMJTNaJwf5 yousef' /home/ubuntu/.ssh/authorized_keys || \
-      echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK9GBRnl3PwUOULGi6bCVHK+r5EAFd6l7aeMJTNaJwf5 yousef' >> /home/ubuntu/.ssh/authorized_keys
-
-    grep -qxF 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAToUD702j4+kKSr4PWyJh1IwdPbdY8ckyqqe/UXbj/e alessandro.tassone' /home/ubuntu/.ssh/authorized_keys || \
-      echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAToUD702j4+kKSr4PWyJh1IwdPbdY8ckyqqe/UXbj/e alessandro.tassone' >> /home/ubuntu/.ssh/authorized_keys
-
-    apt-get update -y
-    apt-get install -y ansible git
-  EOF
-
-  juice_userdata = templatefile("${path.module}/user_data/bootstrap.sh.tpl", {
+  juice_userdata = replace(templatefile("${path.module}/user_data/bootstrap.sh.tftpl", {
+    team_keys        = local.team_keys
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
     repo_branch      = "dev"
     playbook         = "juiceshop.yml"
     wazuh_manager_ip = module.wazuh.private_ip
     juiceshop_ip     = ""
-  })
+  }), "\r\n", "\n")
 }
 
 module "network" {

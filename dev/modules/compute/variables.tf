@@ -24,7 +24,7 @@ variable "security_group_ids" {
 
 variable "key_name" {
   type    = string
-  default = ""
+  default = null
 }
 
 variable "lab_role_name" {

@@ -49,14 +49,14 @@ ssh -i ~/.ssh/id_ed25519 -J ubuntu@<bastion_ip> ubuntu@<wazuh_private_ip>
 Host bastion
         HostName ip pubblico bastion
         User ubuntu
-        IdentityFile C:\Users\janice.brun\Desktop\miaokey.pem
+        IdentityFile ~/.ssh/<tua_chiave>
         IdentitiesOnly yes
         ForwardAgent yes
 
 Host wazuh
         HostName ip privato wazuh
         User ubuntu
-        IdentityFile C:\Users\janice.brun\Desktop\miaokey.pem
+        IdentityFile ~/.ssh/<tua_chiave>
         IdentitiesOnly yes
         ProxyJump bastion
 
