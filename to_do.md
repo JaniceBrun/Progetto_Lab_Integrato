@@ -10,13 +10,13 @@
 
 ## Priorità 2: correttezza Terraform
 
-- [ ] Validare i moduli Terraform per VPC, subnet, route table, NAT, Internet Gateway, EIP, KMS e security groups
-- [ ] Controllare coerenza tra `main.tf`, `variables.tf`, `outputs.tf` e i moduli figli
-- [ ] Verificare i nomi di risorse, `depends_on`, `for_each` e riferimenti tra moduli
-- [ ] Controllare eventuali incongruenze di naming tra `app`, `juiceshop`, `waf`, `bastion`, `wazuh` e i ruoli attesi dal progetto
+- [x] Validare i moduli Terraform per VPC, subnet, route table, NAT, Internet Gateway, EIP, KMS e security groups (`validate` + Checkov 261 passed / 0 failed, vedi `docs/Cloud/log_verifiche.md`)
+- [x] Controllare coerenza tra `main.tf`, `variables.tf`, `outputs.tf` e i moduli figli
+- [x] Verificare i nomi di risorse, `depends_on`, `for_each` e riferimenti tra moduli
+- [x] Controllare eventuali incongruenze di naming tra `app`, `juiceshop`, `waf`, `bastion`, `wazuh` e i ruoli attesi dal progetto (nessuna incongruenza funzionale: Terraform/SG/inventory usano `juice`, il playbook è `juiceshop.yml` con mappatura esplicita in `locals.vms`; `rules.md` chiama ancora `app` l'SG di Juice Shop)
 - [x] Verificare che i Security Group rispettino la policy di least privilege e il pattern “SG come sorgente” previsto dal progetto
 - [x] Verificare eventuali lacune su egress/ingress per NAT, bastion, WAF e Wazuh
-- [ ] Eseguire `terraform fmt`, `terraform init`, `terraform validate` e `terraform plan` in modo locale/CI
+- [ ] Eseguire `terraform fmt`, `terraform init`, `terraform validate` e `terraform plan` in modo locale/CI (`fmt`/`init`/`validate` eseguiti in locale con esito 0; `plan` richiede credenziali AWS: da eseguire con la pipeline CD)
 
 ## Priorità 3: pipeline CI/CD e variabili di deploy
 
@@ -39,18 +39,18 @@
 
 ## Priorità 5: sicurezza e compliance
 
-- [ ] Verificare che non ci siano segreti hardcoded né valori sensibili in repository
-- [ ] Controllare che IAM, KMS, S3 e bucket tfstate rispettino best practice AWS e least privilege
-- [ ] Verificare l’uso di MFA, OIDC e accessi minimizzati
-- [ ] Esaminare il rispetto delle best practice Checkov e correggere le violazioni rilevate
+- [x] Verificare che non ci siano segreti hardcoded né valori sensibili in repository (Checkov `secrets` + ricerca manuale: nessun segreto; rimosso dal tracking `dev/tfplan-destroy.binary`, piano con snapshot completo dello state, e tolte le chiavi pubbliche scritte nel ruolo `common`. Il piano resta nella cronologia Git: vedi rischi residui in `docs/Cloud/log_verifiche.md`)
+- [x] Controllare che IAM, KMS, S3 e bucket tfstate rispettino best practice AWS e least privilege (Checkov 0 failed; aggiunta condizione `aws:SourceAccount` alla trust policy del ruolo Flow Logs)
+- [ ] Verificare l’uso di MFA, OIDC e accessi minimizzati (OIDC e permessi dei job verificati nei workflow; MFA, trust policy OIDC e deployment branches dell'ambiente `dev` sono configurazioni AWS/GitHub non verificabili dal repository)
+- [x] Esaminare il rispetto delle best practice Checkov e correggere le violazioni rilevate (`.checkov.yaml` + regole custom `CKV_LAB_1..6`; 7 violazioni Ansible corrette)
 - [ ] Documentare requisiti, rischi e mitigazioni per ambiente dev/prod
 
 ## Priorità 6: documentazione e tracciabilità
 
 - [x] Aggiornare la documentazione di architettura con lo stato finale delle scelte implementate
 - [x] Inserire nel repository memory/decision log le scelte rilevanti e le motivazioni tecniche
-- [ ] Mantenere un log di verifiche eseguite: validazioni Terraform, Checkov, pipeline e smoke test
-- [ ] Verificare la corrispondenza tra documentazione, codice e pipeline
+- [x] Mantenere un log di verifiche eseguite: validazioni Terraform, Checkov, pipeline e smoke test (`docs/Cloud/log_verifiche.md`; gli smoke test vanno aggiunti dopo il primo deploy)
+- [x] Verificare la corrispondenza tra documentazione, codice e pipeline (`pipeline.md` e `Architecture.md` allineati a `.checkov.yaml`, regole custom, prefisso `TF_STATE_KEY` e gestione chiavi SSH)
 
 ## Sequenza consigliata di esecuzione
 
@@ -69,6 +69,8 @@
 - [x] Aggiustamento della struttura pipeline e Terraform
 - [ ] Validazione end-to-end di plan/apply e output
 
-> La validazione Terraform/Checkov locale e il deploy reale restano da eseguire
-> in CI/AWS: Terraform e Checkov non sono installati in questo ambiente e non
-> sono disponibili le credenziali AWS o la configurazione GitHub OIDC.
+> 2026-12-10 (branch `checkov`): `fmt`/`init`/`validate` e Checkov (Terraform e
+> Ansible, con `.checkov.yaml` e regole custom) eseguiti in locale con esito
+> positivo, vedi `docs/Cloud/log_verifiche.md`. Restano da eseguire in CI/AWS
+> `ansible-lint`, `terraform plan`/`apply` e gli smoke test: non sono disponibili
+> credenziali AWS né la configurazione GitHub OIDC.

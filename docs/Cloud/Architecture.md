@@ -42,7 +42,7 @@ Il WAF resta sempre davanti a Juice Shop, senza modificare la rete tra le fasi:
 | Strumento | Uso | Dove gira |
 | --- | --- | --- |
 | Terraform | Crea rete, Security Group, VM, KMS e VPC Flow Logs (`Infrastructure/Terraform/terraform-lab`) | PC del team |
-| Checkov | Scansiona il codice Terraform e Ansible prima del deploy | PC del team / CI |
+| Checkov | Scansiona il codice Terraform e Ansible prima del deploy, con configurazione in `.checkov.yaml` e regole custom `CKV_LAB_*` in `Infrastructure/Checkov/custom_checks` | PC del team / CI |
 | Ansible (YAML) | Installa e configura le componenti con ruoli `common`, `juice`, `waf`, `wazuh`, `wazuh_agent` | Sulle VM stesse, in modalità **pull**: cloud-init installa `ansible-pull` e un timer systemd che riallinea la VM al repository ogni 15 minuti |
 | S3 | Conserva il tfstate (versioning, cifratura, Block Public Access, lock con `use_lockfile`) | Fuori dalla VPC, creato con un mini progetto Terraform separato (`Infrastructure/Terraform/terraform-backend`) |
 | GitHub Actions | CI con `fmt`, `validate`, Checkov e `ansible-lint`; CD manuale solo per `dev`, con OIDC, piano e approvazione prima dell'apply | `.github/workflows/` |
@@ -65,7 +65,7 @@ Il WAF resta sempre davanti a Juice Shop, senza modificare la rete tra le fasi:
 ## Accessi
 
 - **AWS**: un utente IAM (o SSO) per ciascun collega, con MFA. Accesso al bucket tfstate limitato dalle policy IAM.
-- **VM**: ogni persona ha la propria coppia di chiavi SSH; le private restano sui PC. Terraform registra una chiave pubblica di bootstrap come key pair EC2 e installa le chiavi pubbliche del team (`team_ssh_public_keys`) su tutte le VM via cloud-init; il ruolo Ansible `common` le mantiene allineate.
+- **VM**: ogni persona ha la propria coppia di chiavi SSH; le private restano sui PC. Terraform registra una chiave pubblica di bootstrap come key pair EC2 e installa le chiavi pubbliche del team (`team_ssh_public_keys`) su tutte le VM via cloud-init; il ruolo Ansible `common` aggiunge a ogni giro di `ansible-pull` le chiavi presenti in `dev/ssh_keys/*.pub` (un file per persona, nessuna chiave scritta nel codice dei ruoli). Le validation Terraform rifiutano chiavi con apici o a-capo, che finirebbero nello script di bootstrap.
 - **Pipeline CI/CD**: OIDC per l'accesso ad AWS, senza chiavi statiche. Solo
   `dev` è abilitato; l'ambiente GitHub deve avere reviewer configurati per
   approvare l'apply.
