@@ -1,8 +1,7 @@
 variable "github_oidc" {
   description = "Integrazione GitHub Actions per verificare l'accesso al backend del laboratorio."
   type = object({
-    create_provider   = optional(bool, true)
-    immutable_subject = optional(bool, false)
+    create_provider = optional(bool, true)
   })
   default = null
 }
@@ -12,7 +11,7 @@ locals {
   github_oidc_url      = "https://token.actions.githubusercontent.com"
   github_oidc_issuer   = "token.actions.githubusercontent.com"
   github_oidc_audience = "sts.amazonaws.com"
-  github_repository    = try(var.github_oidc.immutable_subject, false) ? "JaniceBrun@254713976/Progetto_Lab_Integrato@1436880891" : "JaniceBrun/Progetto_Lab_Integrato"
+  github_repository    = "JaniceBrun@254713976/Progetto_Lab_Integrato@1436880891"
   github_state_key     = "${var.state_key_prefix}/terraform.tfstate"
 }
 

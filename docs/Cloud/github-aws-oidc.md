@@ -13,8 +13,8 @@ può riuscire anche se lo stato non è ancora stato creato.
    locale `github_oidc = {}`. Se il provider
    `token.actions.githubusercontent.com` esiste già nell'account e accetta
    `sts.amazonaws.com`, usa `github_oidc = { create_provider = false }`.
-   Se il repository usa i subject OIDC immutabili con gli ID, imposta anche
-   `immutable_subject = true`. Conserva gli ARN del team già configurati in
+   La trust policy usa il subject predefinito di questo repository, con gli ID
+   del proprietario e del repository. Conserva gli ARN del team già configurati in
    `allowed_principal_arns`, incluso il principal che esegue il bootstrap.
 2. Dallo stesso stato Terraform usato per il backend, esegui `terraform plan`.
    Verifica il provider OIDC, il ruolo di verifica e l'aggiunta del suo ARN
