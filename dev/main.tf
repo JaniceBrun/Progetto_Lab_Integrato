@@ -19,7 +19,7 @@ locals {
   waf_userdata = replace(templatefile("${path.module}/user_data/bootstrap.sh.tftpl", {
     team_keys        = local.team_keys
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
-    repo_branch      = "fix-chiavi"
+    repo_branch      = "dev"
     playbook         = "waf.yml"
     wazuh_manager_ip = module.wazuh.private_ip
     juiceshop_ip     = module.juice.private_ip
@@ -28,7 +28,7 @@ locals {
   wazuh_userdata = replace(templatefile("${path.module}/user_data/bootstrap.sh.tftpl", {
     team_keys        = local.team_keys
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
-    repo_branch      = "fix-chiavi"
+    repo_branch      = "dev"
     playbook         = "wazuh.yml"
     wazuh_manager_ip = ""
     juiceshop_ip     = ""
@@ -41,7 +41,7 @@ locals {
   juice_userdata = replace(templatefile("${path.module}/user_data/bootstrap.sh.tftpl", {
     team_keys        = local.team_keys
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
-    repo_branch      = "fix-chiavi"
+    repo_branch      = "dev"
     playbook         = "juiceshop.yml"
     wazuh_manager_ip = module.wazuh.private_ip
     juiceshop_ip     = ""
