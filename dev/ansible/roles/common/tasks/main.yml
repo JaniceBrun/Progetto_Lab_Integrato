@@ -44,6 +44,9 @@
 - name: Abilita unattended-upgrades
   copy:
     dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
     content: |
       APT::Periodic::Update-Package-Lists "1";
       APT::Periodic::Unattended-Upgrade "1";
@@ -62,10 +65,8 @@
     line: 'PermitRootLogin no'
   notify: Riavvia SSH
 
-- name: Riavvia SSH
-  systemd:
-    name: ssh
-    state: restarted
+# Il riavvio di SSH avviene solo tramite l'handler "Riavvia SSH", quando
+# sshd_config cambia (prima veniva riavviato a ogni giro di ansible-pull).
 
 - name: Crea directory SSH dell'utente ubuntu
   file:
@@ -75,16 +76,14 @@
     group: ubuntu
     mode: "0700"
 
+# Unica fonte delle chiavi pubbliche del team: i file dev/ssh_keys/*.pub del
+# repository clonato da ansible-pull (gli stessi usati dallo user_data di dev/).
 - name: Installa le chiavi SSH pubbliche condivise
   authorized_key:
     user: ubuntu
     state: present
-    key: "{{ item }}"
-  loop:
-    - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIANI89MdEkKMcZYadmcCQ9YJEEAPXCb8+QjChd7d4GmP marco_progettolab"
-    - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHYfUpoFu9qKnWWakZSRPCL7XOkrbiZZURXleIcc0yJw sara.progetto"
-    - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK9GBRnl3PwUOULGi6bCVHK+r5EAFd6l7aeMJTNaJwf5 yousef"
-    - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAToUD702j4+kKSr4PWyJh1IwdPbdY8ckyqqe/UXbj/e alessandro.tassone"
+    key: "{{ lookup('ansible.builtin.file', item) }}"
+  loop: "{{ query('ansible.builtin.fileglob', common_team_ssh_keys_dir ~ '/*.pub') | sort }}"
 
 - name: Imposta i permessi di authorized_keys
   file:

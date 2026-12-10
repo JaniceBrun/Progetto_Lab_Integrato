@@ -66,9 +66,10 @@ variable "bootstrap_public_key" {
   description = "Chiave SSH PUBBLICA di bootstrap"
   type        = string
 
+  # La chiave finisce tra apici singoli nello user_data (bash): niente apici né a-capo
   validation {
-    condition     = startswith(var.bootstrap_public_key, "ssh-")
-    error_message = "Fornire una chiave pubblica SSH (ssh-ed25519 / ssh-rsa ...)."
+    condition     = can(regex("^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+( [^'\\r\\n]*)?$", var.bootstrap_public_key))
+    error_message = "Fornire una sola chiave pubblica SSH (ssh-ed25519 / ssh-rsa ...), senza apici o a-capo."
   }
 }
 
@@ -114,9 +115,10 @@ variable "team_ssh_public_keys" {
   type        = list(string)
   default     = []
 
+  # Le chiavi finiscono tra apici singoli nello user_data (bash): niente apici né a-capo
   validation {
-    condition     = alltrue([for k in var.team_ssh_public_keys : startswith(k, "ssh-")])
-    error_message = "team_ssh_public_keys deve contenere solo chiavi pubbliche SSH (ssh-ed25519 / ssh-rsa ...)."
+    condition     = alltrue([for k in var.team_ssh_public_keys : can(regex("^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+( [^'\\r\\n]*)?$", k))])
+    error_message = "team_ssh_public_keys deve contenere solo chiavi pubbliche SSH (ssh-ed25519 / ssh-rsa ...), una per elemento, senza apici o a-capo."
   }
 }
 
@@ -131,22 +133,44 @@ variable "ansible_repo_url" {
   description = "Repository Git da cui le VM eseguono ansible-pull"
   type        = string
   default     = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
+
+  validation {
+    condition     = can(regex("^https://[A-Za-z0-9./_-]+$", var.ansible_repo_url))
+    error_message = "ansible_repo_url deve essere un URL https senza apici, spazi o caratteri speciali."
+  }
 }
 
+# Branch, directory e versione finiscono tra apici nello script di bootstrap:
+# si ammettono solo caratteri sicuri per evitare iniezioni nello user_data.
 variable "ansible_repo_branch" {
   description = "Branch del repository usato da ansible-pull"
   type        = string
   default     = "dev"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.ansible_repo_branch))
+    error_message = "ansible_repo_branch può contenere solo lettere, cifre, '.', '_', '/' e '-'."
+  }
 }
 
 variable "ansible_playbook_dir" {
   description = "Directory dei playbook nel repository (relativa alla root)"
   type        = string
   default     = "dev/ansible"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.ansible_playbook_dir)) && !strcontains(var.ansible_playbook_dir, "..")
+    error_message = "ansible_playbook_dir deve essere un percorso relativo semplice (lettere, cifre, '.', '_', '/', '-'; niente '..')."
+  }
 }
 
 variable "wazuh_version" {
   description = "Versione pinnata dei pacchetti Wazuh passata ai playbook"
   type        = string
   default     = "4.14.10-1"
+
+  validation {
+    condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+$", var.wazuh_version))
+    error_message = "wazuh_version deve avere il formato X.Y.Z-N (es. 4.14.10-1)."
+  }
 }

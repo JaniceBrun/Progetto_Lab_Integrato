@@ -26,6 +26,9 @@
 - name: Deploy nginx vhost
   copy:
     dest: /etc/nginx/sites-available/default
+    owner: root
+    group: root
+    mode: "0644"
     content: |
       server {
         listen 80;
@@ -35,13 +38,15 @@
           proxy_set_header X-Real-IP $remote_addr;
         }
       }
+  notify: Riavvia nginx
 
 - name: Verifica configurazione nginx
   command: nginx -t
   changed_when: false
 
+# Riavvio solo tramite handler quando il vhost cambia (prima a ogni giro di ansible-pull)
 - name: Abilita e avvia nginx
   systemd:
     name: nginx
     enabled: true
-    state: restarted
+    state: started

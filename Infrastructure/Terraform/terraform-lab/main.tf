@@ -26,8 +26,10 @@ locals {
 
   public_vms = { for k, v in local.vms : k => v if v.public_ip }
 
+  # Con core.autocrlf=true (Windows) il template può essere letto con CRLF:
+  # si normalizza a LF, altrimenti lo shebang "#!/bin/bash\r" rompe il bootstrap.
   user_data = {
-    for k, v in local.vms : k => templatefile("${path.module}/../templates/bootstrap.sh.tftpl", {
+    for k, v in local.vms : k => replace(templatefile("${path.module}/../templates/bootstrap.sh.tftpl", {
       vm_role          = k
       playbook         = v.playbook
       repo_url         = var.ansible_repo_url
@@ -37,7 +39,7 @@ locals {
       juiceshop_ip     = local.private_ips.juice
       wazuh_version    = var.wazuh_version
       ssh_public_keys  = distinct(concat([var.bootstrap_public_key], var.team_ssh_public_keys))
-    })
+    }), "\r\n", "\n")
   }
 }
 

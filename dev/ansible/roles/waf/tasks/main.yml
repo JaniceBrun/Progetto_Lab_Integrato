@@ -14,12 +14,17 @@
     repo: https://github.com/coreruleset/coreruleset.git
     dest: /etc/nginx/modsecurity-crs
     version: "{{ crs_version }}"
+  notify: Riavvia nginx
 
 - name: Copia configurazione CRS
   copy:
     src: /etc/nginx/modsecurity-crs/crs-setup.conf.example
     dest: /etc/nginx/modsecurity-crs/crs-setup.conf
     remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Riavvia nginx
 
 - name: Crea directory modsecurity se non esiste
   file:
@@ -31,18 +36,28 @@
   template:
     src: modsecurity.conf.j2
     dest: /etc/modsecurity/modsecurity.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Riavvia nginx
 
 - name: Deploy nginx vhost da template
   template:
     src: nginx.conf.j2
     dest: /etc/nginx/sites-available/default
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Riavvia nginx
 
 - name: Verifica configurazione nginx
   command: nginx -t
   changed_when: false
 
+# Il riavvio avviene solo tramite l'handler, quando configurazione o CRS cambiano:
+# prima nginx veniva riavviato a ogni giro di ansible-pull (ogni 15 minuti).
 - name: Abilita e avvia nginx
   systemd:
     name: nginx
     enabled: true
-    state: restarted
+    state: started
