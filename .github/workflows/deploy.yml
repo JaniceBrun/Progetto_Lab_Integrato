@@ -15,6 +15,12 @@ on:
 permissions:
   contents: read
 
+# Un solo deploy/destroy per volta sull'ambiente dev: un secondo avvio resta in
+# coda invece di generare un piano concorrente sullo stesso state.
+concurrency:
+  group: terraform-dev
+  cancel-in-progress: false
+
 jobs:
   validate:
     uses: ./.github/workflows/ci.yml

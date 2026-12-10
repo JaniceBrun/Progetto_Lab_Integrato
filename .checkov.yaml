@@ -1,0 +1,45 @@
+# Configurazione centralizzata di Checkov (gate di sicurezza prima del deploy).
+# Da eseguire sempre dalla root del repository.
+#
+# Perimetro (chiave `directory`):
+#   - Infrastructure/Terraform : terraform-lab (stack del laboratorio, deploy dalla
+#                                pipeline CD) + terraform-backend (bucket S3/KMS/IAM
+#                                del tfstate) + templates/
+#   - dev/ansible              : playbook e ruoli eseguiti da ansible-pull sulle VM
+#                                (ansible_playbook_dir di terraform-lab)
+# Il Terraform in dev/ è l'ambiente di test provvisorio e resta fuori dal gate.
+#
+# Uso consigliato (come in .github/workflows/ci.yml), un perimetro per volta:
+#   checkov --config-file .checkov.yaml -d Infrastructure/Terraform
+#   checkov --config-file .checkov.yaml -d dev/ansible
+# `-d` da riga di comando sostituisce la lista `directory` qui sotto. Con più
+# directory nella stessa esecuzione Checkov 3.3.x ripete nel report i risultati
+# del primo perimetro (exit code comunque corretto): per avere conteggi esatti
+# si esegue un perimetro alla volta.
+#
+# Le eccezioni ai check si dichiarano nel codice, sulla risorsa o sul task, con
+# `# checkov:skip=<ID>: motivazione`; qui non si disattivano check a livello globale.
+
+directory:
+  - Infrastructure/Terraform
+  - dev/ansible
+
+framework:
+  - terraform
+  - ansible
+
+# Regole custom di progetto (CKV_LAB_1..6), derivate da docs/Cloud/guide/rules.md.
+# La directory deve contenere __init__.py, altrimenti Checkov non carica i check.
+external-checks-dir:
+  - Infrastructure/Checkov/custom_checks
+
+# I moduli sono tutti locali: nessun download di moduli esterni
+download-external-modules: false
+evaluate-variables: true
+
+compact: true
+output:
+  - cli
+
+# Qualsiasi check fallito blocca la pipeline
+soft-fail: false
