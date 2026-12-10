@@ -1,0 +1,33 @@
+name: Verify AWS OIDC connection
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verify:
+    if: github.repository == 'JaniceBrun/Progetto_Lab_Integrato' && github.ref == 'refs/heads/dev' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-${{ github.run_id }}
+          role-duration-seconds: 900
+
+      - name: Verify the assumed role and backend access
+        env:
+          AWS_STATE_BUCKET: ${{ vars.AWS_STATE_BUCKET }}
+          AWS_STATE_KEY: ${{ vars.AWS_STATE_KEY }}
+        run: |
+          aws sts get-caller-identity --query Arn --output text
+          aws s3api list-objects-v2 --bucket "$AWS_STATE_BUCKET" \
+            --prefix "$AWS_STATE_KEY" --max-keys 1 --no-paginate >/dev/null

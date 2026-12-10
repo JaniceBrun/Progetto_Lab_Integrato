@@ -46,7 +46,7 @@ module "state_bucket_policy" {
   source = "./modules/state_bucket_policy"
 
   bucket_id              = module.state_bucket.bucket_id
-  allowed_principal_arns = var.allowed_principal_arns
+  allowed_principal_arns = concat(var.allowed_principal_arns, aws_iam_role.github_backend_check[*].arn)
 
   depends_on = [module.state_bucket]
 }
