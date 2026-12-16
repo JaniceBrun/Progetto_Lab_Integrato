@@ -14,7 +14,7 @@
     repo: https://github.com/coreruleset/coreruleset.git
     dest: /etc/nginx/modsecurity-crs
     version: "{{ crs_version }}"
-  notify: Riavvia nginx
+  notify: Ricarica nginx
 
 - name: Copia configurazione CRS
   copy:
@@ -24,7 +24,7 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Riavvia nginx
+  notify: Ricarica nginx
 
 - name: Crea directory modsecurity se non esiste
   file:
@@ -39,7 +39,23 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Riavvia nginx
+    backup: true
+  notify: Ricarica nginx
+
+# Le regole personalizzate sono in due file separati, inclusi da modsecurity.conf
+# prima e dopo le regole OWASP CRS (vedi commenti nei template).
+- name: Deploy regole personalizzate ModSecurity
+  template:
+    src: "{{ item }}.j2"
+    dest: "/etc/modsecurity/{{ item | regex_replace('^modsecurity-', 'custom-') }}"
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  loop:
+    - modsecurity-before-crs.conf
+    - modsecurity-after-crs.conf
+  notify: Ricarica nginx
 
 - name: Deploy nginx vhost da template
   template:
@@ -48,13 +64,13 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Riavvia nginx
+  notify: Ricarica nginx
 
 - name: Verifica configurazione nginx
   command: nginx -t
   changed_when: false
 
-# Il riavvio avviene solo tramite l'handler, quando configurazione o CRS cambiano:
+# Il reload avviene solo tramite l'handler, quando configurazione o CRS cambiano:
 # prima nginx veniva riavviato a ogni giro di ansible-pull (ogni 15 minuti).
 - name: Abilita e avvia nginx
   systemd:

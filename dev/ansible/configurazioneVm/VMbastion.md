@@ -149,3 +149,19 @@ ssh -N -L 8443:<IP_PRIVATO_WAZUH>:443 bastion
 ```
 
 `-N` tiene aperto solo il tunnel, senza shell: il terminale resta fermo ed è il comportamento previsto. La Dashboard è su `https://localhost:8443`. `./build.sh apply` stampa il comando con gli IP correnti.
+
+## 10 dicembre 2026 — rimozione del timer ansible-pull (nessun impatto sul bastion)
+
+Il bastion non esegue ansible-pull (`playbook = ""` in Terraform): riceve solo le chiavi SSH e gli strumenti. La rimozione del timer `ansible-pull-lab.timer` dalle altre VM non lo riguarda.
+
+Cambia invece il modo di lavorare **dal** bastion verso le altre VM durante le sessioni di test manuali (dettagli in `VMWAF.md`, sezione del 10 dicembre 2026):
+
+```bash
+# sulla VM su cui si fanno prove a mano (es. WAF), all'inizio della sessione
+sudo touch /etc/ansible-pull-lab.paused
+# a fine sessione: togliere la pausa e riallineare la VM al repository
+sudo rm /etc/ansible-pull-lab.paused
+sudo systemctl start ansible-pull-lab.service
+```
+
+Il file di pausa funziona solo sulle VM create con il nuovo bootstrap. Sulle VM più vecchie si usa ancora `sudo systemctl stop ansible-pull-lab.timer`, finché il timer non viene rimosso dal ruolo `common`.

@@ -1,5 +1,8 @@
 ---
-- name: Riavvia nginx
+# reload invece di restart: nginx rilegge la configurazione senza chiudere le
+# connessioni attive. Un restart azzererebbe anche i contatori in memoria di
+# ModSecurity (es. tentativi di login).
+- name: Ricarica nginx
   ansible.builtin.systemd_service:
     name: nginx
-    state: restarted
+    state: reloaded

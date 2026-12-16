@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+#
+# Regole personalizzate caricate DOPO crs-setup.conf e PRIMA delle regole OWASP CRS.
+# Qui si mettono le esclusioni "runtime" (ctl:ruleRemoveById): devono essere
+# valutate prima che le regole del CRS vengano eseguite.
+# Intervallo ID riservato al progetto: 10000-10999.
+{% if modsec_socketio_exclusion_enabled %}
+
+# 10001 - Socket.IO di Juice Shop (long polling).
+# Il client invia POST con Content-Type "text/plain;charset=UTF-8", che non è tra i
+# Content-Type ammessi dal CRS: la regola 920420 (CRITICAL, 5 punti) da sola
+# raggiungeva la soglia di blocco e restituiva 403. L'esclusione vale solo per
+# gli URI che iniziano con {{ modsec_socketio_path }}.
+SecRule REQUEST_URI "@beginsWith {{ modsec_socketio_path }}" \
+    "id:10001,\
+    phase:1,\
+    pass,\
+    nolog,\
+    t:none,\
+    ctl:ruleRemoveById=920420"
+{% endif %}

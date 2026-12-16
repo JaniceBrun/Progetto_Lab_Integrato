@@ -43,7 +43,7 @@ Il WAF resta sempre davanti a Juice Shop, senza modificare la rete tra le fasi:
 | --- | --- | --- |
 | Terraform | Crea rete, Security Group, VM, KMS e VPC Flow Logs (`Infrastructure/Terraform/terraform-lab`) | PC del team |
 | Checkov | Scansiona il codice Terraform e Ansible prima del deploy, con configurazione in `.checkov.yaml` e regole custom `CKV_LAB_*` in `Infrastructure/Checkov/custom_checks` | PC del team / CI |
-| Ansible (YAML) | Installa e configura le componenti con ruoli `common`, `juice`, `waf`, `wazuh`, `wazuh_agent` | Sulle VM stesse, in modalità **pull**: cloud-init installa `ansible-pull` e un timer systemd che riallinea la VM al repository ogni 15 minuti |
+| Ansible (YAML) | Installa e configura le componenti con ruoli `common`, `juice`, `waf`, `wazuh`, `wazuh_agent` | Sulle VM stesse, in modalità **pull**: cloud-init installa `ansible-pull` come servizio systemd, eseguito al primo avvio e poi su richiesta (timer ogni 15 minuti rimosso il 10/12/2026) |
 | S3 | Conserva il tfstate (versioning, cifratura, Block Public Access, lock con `use_lockfile`) | Fuori dalla VPC, creato con un mini progetto Terraform separato (`Infrastructure/Terraform/terraform-backend`) |
 | GitHub Actions | CI con `fmt`, `validate`, Checkov e `ansible-lint`; CD manuale solo per `dev`, con OIDC, piano e approvazione prima dell'apply | `.github/workflows/` |
 

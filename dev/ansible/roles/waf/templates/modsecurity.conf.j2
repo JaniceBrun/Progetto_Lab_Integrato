@@ -19,7 +19,13 @@ SecRule REQUEST_HEADERS:Content-Type "^application/json" \
   "id:200001,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
 SecRule REQBODY_ERROR "!@eq 0" \
   "id:200002,phase:2,t:none,log,deny,status:400,msg:'Failed to parse request body.',logdata:'%{reqbody_error_msg}',severity:2"
-  
-# OWASP Core Rule Set
+
+# Ordine di caricamento (l'ordine conta):
+#   1. crs-setup.conf          -> impostazioni del Core Rule Set
+#   2. custom-before-crs.conf  -> esclusioni runtime (ctl:ruleRemoveById)
+#   3. rules/*.conf            -> regole OWASP CRS
+#   4. custom-after-crs.conf   -> rimozioni definitive e regole del progetto
 Include /etc/nginx/modsecurity-crs/crs-setup.conf
+Include /etc/modsecurity/custom-before-crs.conf
 Include /etc/nginx/modsecurity-crs/rules/*.conf
+Include /etc/modsecurity/custom-after-crs.conf

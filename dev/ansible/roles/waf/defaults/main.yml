@@ -4,3 +4,25 @@ modsec_engine: "On"
 
 # Versione fissata del Core Rule Set OWASP (evita cambi a ogni ansible-pull).
 crs_version: "v4.0.0"
+
+# --- Regole personalizzate (templates/modsecurity-*-crs.conf.j2) ---------------
+# Verificate a mano sulla VM WAF nella sessione del 10/12/2026 (VMWAF.md).
+
+# Socket.IO di Juice Shop: esclude la regola CRS 920420 (Content-Type text/plain)
+modsec_socketio_exclusion_enabled: true
+modsec_socketio_path: "/socket.io/"
+
+# Regole CRS disattivate per tutto il sito.
+# 920350 = Host header è un indirizzo IP: scatta quando si raggiunge il WAF via IP
+# (curl su 127.0.0.1 o IP pubblico, non c'è un nome DNS). Da rivalutare se si
+# riesce a limitarla a /socket.io/ (vedi VMWAF.md, 10/12/2026).
+modsec_removed_rule_ids:
+  - 920350
+
+# Anti-brute-force: oltre N POST sul login entro la finestra -> HTTP 429
+modsec_bruteforce_enabled: true
+# Endpoint reale di login di Juice Shop (la sessione manuale usava /login)
+modsec_bruteforce_login_path: "/rest/user/login"
+modsec_bruteforce_max_attempts: 5
+# Secondi
+modsec_bruteforce_window: 60

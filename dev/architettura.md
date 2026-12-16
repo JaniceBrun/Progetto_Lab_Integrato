@@ -141,7 +141,7 @@ Ogni istanza riceve uno script `cloud-init` che:
 - prepara l'account `ubuntu` e le chiavi SSH condivise;
 - installa Git e Ansible;
 - crea uno script `ansible-pull-lab`;
-- crea un timer systemd che esegue Ansible ogni 15 minuti;
+- crea il servizio systemd `ansible-pull-lab.service`, eseguito una volta al primo avvio e poi su richiesta (il timer ogni 15 minuti è stato rimosso il 10/12/2026);
 - recupera automaticamente i playbook dal repository GitHub;
 - configura i collegamenti tra Wazuh, Juice Shop e WAF.
 

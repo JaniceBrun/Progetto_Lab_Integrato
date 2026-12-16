@@ -2,7 +2,7 @@
 # Bootstrap cloud-init delle VM del laboratorio (renderizzato da Terraform).
 # - installa le chiavi SSH pubbliche del team (le private restano sui PC);
 # - installa git + Ansible;
-# - se playbook != "", configura ansible-pull con service + timer systemd.
+# - se playbook != "", configura ansible-pull come servizio systemd (un giro al primo avvio, poi su richiesta).
 # Il bastion non esegue ansible-pull: riceve solo chiavi e tool.
 set -Eeuo pipefail
 exec > >(tee -a /var/log/bootstrap.log) 2>&1
@@ -68,6 +68,14 @@ if [ -f "$WAZUH_VAULT_PASSWORD_FILE" ]; then
   VAULT_ARGS=(--vault-password-file "$WAZUH_VAULT_PASSWORD_FILE")
 fi
 
+# File di pausa: chi lavora a mano sulla VM (sessione SSH di test) lo crea con
+#   sudo touch /etc/ansible-pull-lab.paused
+# e lo rimuove a fine lavoro. A differenza di "systemctl stop" vale anche dopo un riavvio.
+if [ -f /etc/ansible-pull-lab.paused ]; then
+  echo "$(date -Is) ansible-pull in pausa (/etc/ansible-pull-lab.paused presente), salto" >> /var/log/ansible-pull.log
+  exit 0
+fi
+
 exec 9>/var/lock/ansible-pull-lab.lock
 if ! flock -n 9; then
   echo "$(date -Is) ansible-pull già in esecuzione, salto questo giro" >> /var/log/ansible-pull.log
@@ -95,33 +103,25 @@ cat > /etc/systemd/system/ansible-pull-lab.service <<'UNIT'
 Description=Convergenza Ansible PULL del laboratorio (${vm_role})
 After=network-online.target
 Wants=network-online.target
+# Sostituisce il vecchio timer per il caso "primo giro fallito" (es. Manager Wazuh
+# non ancora pronto): al massimo 6 tentativi in 3 ore, poi ci si ferma.
+StartLimitIntervalSec=3h
+StartLimitBurst=6
 
 [Service]
 Type=oneshot
 WorkingDirectory=/
 ExecStart=/usr/local/bin/ansible-pull-lab
+Restart=on-failure
+RestartSec=10min
 TimeoutStartSec=3600
 UNIT
 
-cat > /etc/systemd/system/ansible-pull-lab.timer <<'UNIT'
-[Unit]
-Description=Esegue ansible-pull ogni 15 minuti (${vm_role})
-
-[Timer]
-OnBootSec=3min
-OnUnitActiveSec=15min
-Persistent=true
-Unit=ansible-pull-lab.service
-
-[Install]
-WantedBy=timers.target
-UNIT
-
+# Nessun timer periodico (modifica del 10/12/2026): ansible-pull scaricava il branch
+# ogni 15 minuti, sovrascriveva le prove fatte a mano via SSH e applicava commit
+# non ancora passati dai controlli CI (Checkov, ansible-lint).
+# Convergenza: un solo giro al primo avvio, poi solo su richiesta con
+#   sudo systemctl start ansible-pull-lab.service
 systemctl daemon-reload
-systemctl enable ansible-pull-lab.timer
-
-# Primo giro tramite systemd (oneshot: il comando attende la fine del run).
-# Il timer parte solo dopo, così le due esecuzioni non si sovrappongono.
 systemctl start ansible-pull-lab.service || true
-systemctl start ansible-pull-lab.timer
 %{ endif ~}

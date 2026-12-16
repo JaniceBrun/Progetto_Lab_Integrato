@@ -88,21 +88,22 @@ Seguire l'esecuzione in tempo reale:
 sudo journalctl -u ansible-pull-lab.service -f
 ```
 
-## 6. Controllare il timer PULL
+## 6. Esecuzioni di ansible-pull (nessun timer dal 10/12/2026)
 
-Verificare che il timer sia attivo:
+ansible-pull non gira più ogni 15 minuti. Il servizio parte una volta al primo avvio e, se fallisce, riprova ogni 10 minuti (al massimo 6 volte in 3 ore). Dopo si lancia solo a mano (punto 7). Motivazioni in `ansible/configurazioneVm/VMWAF.md`, sezione del 10 dicembre 2026.
 
-```bash
-sudo systemctl status ansible-pull-lab.timer
-```
-
-Mostrare i prossimi avvii:
+Stato dell'ultima esecuzione:
 
 ```bash
-sudo systemctl list-timers ansible-pull-lab.timer
+sudo systemctl status ansible-pull-lab.service --no-pager
 ```
 
-Il timer ripete ansible-pull ogni 15 minuti.
+Per fare prove a mano senza che un giro di ansible-pull le sovrascriva:
+
+```bash
+sudo touch /etc/ansible-pull-lab.paused   # pausa, valida anche dopo un riavvio
+sudo rm /etc/ansible-pull-lab.paused      # fine pausa
+```
 
 ## 7. Rilanciare ansible-pull manualmente
 
@@ -288,7 +289,7 @@ Oppure:
 
 1. Wazuh si avvia e installa Manager, Indexer e Dashboard.
 2. WAF e Juice Shop avviano il bootstrap e attendono la porta `1515` del Manager.
-3. Il timer ripete il pull ogni 15 minuti se una delle prime esecuzioni fallisce.
+3. Se il primo giro fallisce (es. Manager Wazuh non ancora pronto), il servizio riprova ogni 10 minuti, al massimo 6 volte in 3 ore.
 4. Il tunnel SSH dal bastion rende disponibile la dashboard sul browser locale.
 
 sudo grep -nE '^(-Xms|-Xmx)' /etc/wazuh-indexer/jvm.options

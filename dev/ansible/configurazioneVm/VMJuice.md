@@ -148,3 +148,24 @@ sudo cat /etc/logrotate.d/ansible-pull-lab
 ```
 
 Dall'esterno l'applicazione si raggiunge solo attraverso il WAF: `http://<IP_PUBBLICO_WAF>/`.
+
+## 10 dicembre 2026 — rimozione del timer ansible-pull
+
+Nessuna modifica al software di Juice Shop. Questa sezione registra un cambiamento comune a tutte le VM gestite da ansible-pull, nato dalla sessione di test sulle regole del WAF.
+
+### Timer di ansible-pull rimosso
+
+Il timer `ansible-pull-lab.timer`, che riapplicava i playbook ogni 15 minuti, è stato eliminato. Dettagli completi e motivazioni in `VMWAF.md`, sezione del 10 dicembre 2026. In breve:
+
+- **Perché:** il timer sovrascriveva le modifiche fatte a mano durante le sessioni di test via SSH, e lo stop manuale non sopravviveva al riavvio. Inoltre applicava l'ultima versione del branch `dev` senza passare dai controlli CI (Checkov, ansible-lint).
+- **Ora:** `ansible-pull-lab.service` gira una volta al primo avvio. Se fallisce riprova ogni 10 minuti, al massimo 6 volte in 3 ore. Dopo si lancia solo a mano con `sudo systemctl start ansible-pull-lab.service`.
+- **File di pausa:** con `/etc/ansible-pull-lab.paused` presente ansible-pull non fa nulla, anche dopo un riavvio. Si crea a inizio sessione di test e si rimuove a fine sessione.
+- **VM già create:** il ruolo `common` rimuove il vecchio timer al prossimo giro di ansible-pull.
+- **Prossimo passo (opzione B):** ansible-pull leggerà un branch `ansible-approved`, aggiornato solo dalla CI dopo Checkov e ansible-lint.
+
+```bash
+systemctl list-timers --all | grep ansible-pull || echo "nessun timer"
+sudo systemctl start ansible-pull-lab.service && sudo tail -n 30 /var/log/ansible-pull.log
+```
+
+Nota: le regole anti-brute-force del WAF proteggono `POST /rest/user/login` di Juice Shop. Il blocco (HTTP 429) avviene sul WAF, quindi Juice Shop non riceve le richieste bloccate.

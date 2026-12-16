@@ -94,8 +94,8 @@ esac
 run_ansible_checks
 
 echo "==> Completato"
-echo "Le VM eseguono ansible-pull autonomamente tramite cloud-init/timer."
-echo "Per rilanciare manualmente da una singola VM: sudo systemctl start ansible-pull-lab.service"
+echo "Le VM eseguono ansible-pull una sola volta al primo avvio (cloud-init), senza timer periodico."
+echo "Per riallineare una VM al repository: sudo systemctl start ansible-pull-lab.service"
 
 print_wazuh_access() {
   local bastion_ip wazuh_ip

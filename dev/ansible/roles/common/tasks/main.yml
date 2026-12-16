@@ -91,3 +91,25 @@
     owner: ubuntu
     group: ubuntu
     mode: "0600"
+
+# Dal 10/12/2026 ansible-pull non gira più ogni 15 minuti (vedi VMWAF.md).
+# Le VM create prima hanno ancora il timer installato dallo user_data: queste
+# task lo rimuovono al primo giro di ansible-pull. Su VM nuove non fanno nulla.
+- name: Verifica se esiste il vecchio timer di ansible-pull
+  ansible.builtin.stat:
+    path: /etc/systemd/system/ansible-pull-lab.timer
+  register: common_ansible_pull_timer
+
+- name: Ferma e disabilita il vecchio timer di ansible-pull
+  ansible.builtin.systemd_service:
+    name: ansible-pull-lab.timer
+    state: stopped
+    enabled: false
+  when: common_ansible_pull_timer.stat.exists
+
+- name: Rimuovi la unit del vecchio timer di ansible-pull
+  ansible.builtin.file:
+    path: /etc/systemd/system/ansible-pull-lab.timer
+    state: absent
+  when: common_ansible_pull_timer.stat.exists
+  notify: Ricarica systemd

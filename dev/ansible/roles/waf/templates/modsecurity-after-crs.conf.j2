@@ -1,0 +1,60 @@
+# {{ ansible_managed }}
+#
+# Regole personalizzate caricate DOPO le regole OWASP CRS.
+# Qui si mettono le rimozioni definitive (SecRuleRemoveById), che agiscono su
+# regole già caricate, e le regole proprie del progetto (es. anti-brute-force).
+# Intervallo ID riservato al progetto: 10000-10999.
+{% for rule_id in modsec_removed_rule_ids %}
+
+# Regola CRS {{ rule_id }} disattivata per tutto il sito (vedi defaults/main.yml)
+SecRuleRemoveById {{ rule_id }}
+{% endfor %}
+{% if modsec_bruteforce_enabled %}
+
+# --- Anti-brute-force sul login ---------------------------------------------
+# Massimo {{ modsec_bruteforce_max_attempts }} POST su {{ modsec_bruteforce_login_path }} per IP
+# in una finestra di {{ modsec_bruteforce_window }} secondi; dal tentativo successivo HTTP 429.
+# Il blocco riguarda SOLO il login: il resto del sito resta raggiungibile.
+
+# 10002 - Collezione persistente per indirizzo IP del client
+SecAction \
+    "id:10002,\
+    phase:1,\
+    pass,\
+    nolog,\
+    t:none,\
+    initcol:ip=%{REMOTE_ADDR}"
+
+# 10004 - Blocco: valutato PRIMA dell'incremento, così le richieste già bloccate
+# non allungano la finestra e il blocco scade {{ modsec_bruteforce_window }} s dopo l'ultimo tentativo contato.
+SecRule REQUEST_METHOD "@streq POST" \
+    "id:10004,\
+    phase:1,\
+    deny,\
+    status:429,\
+    log,\
+    t:none,\
+    msg:'Brute force attempt blocked on login endpoint',\
+    logdata:'Tentativi: %{ip.login_attempts}',\
+    tag:'lab/bruteforce',\
+    severity:'WARNING',\
+    chain"
+    SecRule REQUEST_URI "@beginsWith {{ modsec_bruteforce_login_path }}" \
+        "t:none,\
+        chain"
+        SecRule IP:LOGIN_ATTEMPTS "@ge {{ modsec_bruteforce_max_attempts }}" \
+            "t:none"
+
+# 10003 - Conteggio dei tentativi di login (POST) con scadenza
+SecRule REQUEST_METHOD "@streq POST" \
+    "id:10003,\
+    phase:1,\
+    pass,\
+    nolog,\
+    t:none,\
+    chain"
+    SecRule REQUEST_URI "@beginsWith {{ modsec_bruteforce_login_path }}" \
+        "t:none,\
+        setvar:ip.login_attempts=+1,\
+        expirevar:ip.login_attempts={{ modsec_bruteforce_window }}"
+{% endif %}

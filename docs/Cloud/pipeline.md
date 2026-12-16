@@ -123,12 +123,12 @@ mai piani Terraform nel repository (`.gitignore` esclude `tfplan*`).
    ansible -i ansible-inventory.yml managed -m ansible.builtin.ping
    ```
 
-3. Verificare che il bootstrap abbia installato e avviato il timer sulle VM
-   gestite e che i servizi principali siano attivi:
+3. Verificare che il primo giro di ansible-pull sia terminato sulle VM gestite
+   (dal 10/12/2026 non c'è più il timer) e che i servizi principali siano attivi:
 
    ```sh
    ansible -i ansible-inventory.yml managed -b -m ansible.builtin.command \
-     -a "systemctl is-active ansible-pull-lab.timer"
+     -a "systemctl show -p Result ansible-pull-lab.service"
    ansible -i ansible-inventory.yml waf -b -m ansible.builtin.command \
      -a "systemctl is-active wazuh-agent"
    ansible -i ansible-inventory.yml juice -b -m ansible.builtin.command \
