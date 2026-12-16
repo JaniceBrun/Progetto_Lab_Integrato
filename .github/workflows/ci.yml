@@ -1,8 +1,11 @@
 name: CI - validation and security
 
+# Trigger automatici (push / pull_request) disattivati finché la pipeline non è
+# operativa: la CI si avvia a mano dalla scheda Actions (workflow_dispatch) o
+# come primo job del deploy (workflow_call). Per riattivarli aggiungere di
+# nuovo `push:` e `pull_request:` qui sotto.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
   workflow_call:
 
 permissions:
