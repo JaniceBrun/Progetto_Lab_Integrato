@@ -1,0 +1,9 @@
+---
+# Collection usate dai ruoli e dall'inventory. Sulle VM le fornisce il pacchetto
+# apt `ansible` (installato dal bootstrap); in CI vanno installate esplicitamente
+# perché `pip install ansible-lint` porta solo ansible-core:
+#   ansible-galaxy collection install -r dev/ansible/requirements.yml
+collections:
+  - name: community.docker   # roles/juice: docker_container
+  - name: ansible.posix      # roles/wazuh: sysctl
+  - name: amazon.aws         # inventory/aws_ec2.yml: plugin aws_ec2

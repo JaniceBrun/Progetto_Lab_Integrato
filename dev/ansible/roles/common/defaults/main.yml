@@ -1,0 +1,5 @@
+---
+# Directory con un file .pub per persona (chiavi SSH PUBBLICHE del team).
+# Con ansible-pull playbook_dir è <clone>/dev/ansible, quindi punta a dev/ssh_keys.
+# Se la directory non esiste o è vuota il task non installa nulla.
+common_team_ssh_keys_dir: "{{ playbook_dir }}/../ssh_keys"

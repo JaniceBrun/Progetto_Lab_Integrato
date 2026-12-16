@@ -1,0 +1,62 @@
+name: CI - validation and security
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Checkov pinnato alla versione con cui sono verificati .checkov.yaml e i check custom
+      - name: Install security and Ansible linters
+        run: python -m pip install "checkov==3.3.8" ansible-lint
+
+      # pip installa solo ansible-core: le collection usate da ruoli e inventory
+      # servono ad ansible-lint per risolvere i moduli (syntax-check)
+      - name: Install Ansible collections
+        run: ansible-galaxy collection install -r dev/ansible/requirements.yml
+
+      - name: Check Terraform formatting
+        working-directory: Infrastructure/Terraform
+        run: terraform fmt -check -recursive
+
+      - name: Validate Terraform configurations
+        shell: bash
+        run: |
+          set -euo pipefail
+          for directory in \
+            Infrastructure/Terraform/terraform-lab \
+            Infrastructure/Terraform/terraform-backend
+          do
+            terraform -chdir="$directory" init -backend=false -input=false
+            terraform -chdir="$directory" validate
+          done
+
+      # Configurazione e regole custom (CKV_LAB_*) in .checkov.yaml.
+      # Un perimetro per esecuzione: con più directory Checkov 3.3.x duplica il report.
+      - name: Scan Terraform with Checkov
+        run: checkov --config-file .checkov.yaml --directory Infrastructure/Terraform
+
+      - name: Scan Ansible with Checkov
+        run: checkov --config-file .checkov.yaml --directory dev/ansible
+
+      - name: Lint Ansible
+        run: ansible-lint --profile min dev/ansible

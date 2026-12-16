@@ -1,0 +1,8 @@
+# Script, template e chiavi usati sulle VM Linux: sempre LF, anche su Windows
+# con core.autocrlf=true (con CRLF lo shebang "#!/bin/bash\r" rompe cloud-init).
+# Volutamente limitato a questi tipi: estenderlo ad altri file già salvati con
+# CRLF nell'indice produrrebbe diff di soli fine riga su tutto il repository.
+*.sh      text eol=lf
+*.tftpl   text eol=lf
+*.tpl     text eol=lf
+*.pub     text eol=lf

@@ -14,10 +14,8 @@ keyed_groups:
     separator: ""
 
 compose:
-  # VM pubbliche: usa IP pubblico
-  ansible_host: public_ip_address
-
-  # Wazuh e Juice Shop sono in subnet privata: usa IP privato + ProxyJump dal bastion
+  # VM pubbliche (WAF, bastion): IP pubblico.
+  # Wazuh e Juice Shop sono in subnet privata: IP privato + ProxyJump dal bastion.
   ansible_host: >-
     private_ip_address if tags.Role in ['wazuh', 'juice']
     else public_ip_address

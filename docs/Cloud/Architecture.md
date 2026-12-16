@@ -12,7 +12,7 @@ Laboratorio integrato Cloud Security & DevSecOps su AWS: una web application vul
 | Internet Gateway | Collega la subnet pubblica a Internet (route `0.0.0.0/0`) |
 | NAT Gateway | In subnet pubblica, permette alle VM private di uscire verso Internet (pacchetti, immagini Docker). Solo traffico iniziato dall'interno |
 | Elastic IP | IP pubblico fisso per VM WAF e VM bastion |
-| Security Group | Un SG per ruolo (`waf`, `app`, `wazuh`, `bastion`); le regole usano come sorgente altri SG, non indirizzi IP |
+| Security Group | Un SG per ruolo (`waf`, `juice`, `wazuh`, `bastion`); le regole usano come sorgente altri SG, non indirizzi IP |
 
 ## Macchine virtuali (Ubuntu)
 
@@ -41,13 +41,31 @@ Il WAF resta sempre davanti a Juice Shop, senza modificare la rete tra le fasi:
 
 | Strumento | Uso | Dove gira |
 | --- | --- | --- |
-| Terraform | Crea rete, Security Group e VM | PC del team |
-| Checkov | Scansiona il codice Terraform e Ansible prima del deploy | PC del team |
-| Ansible (YAML) | Installa e configura le componenti con ruoli `juiceshop`, `waf`, `wazuh`, `wazuh_agent`; distribuisce le chiavi SSH pubbliche | PC del team, tramite il bastion |
-| S3 | Conserva il tfstate (versioning, cifratura, Block Public Access, lock con `use_lockfile`) | Fuori dalla VPC, creato con un mini progetto Terraform separato |
+| Terraform | Crea rete, Security Group, VM, KMS e VPC Flow Logs (`Infrastructure/Terraform/terraform-lab`) | PC del team |
+| Checkov | Scansiona il codice Terraform e Ansible prima del deploy, con configurazione in `.checkov.yaml` e regole custom `CKV_LAB_*` in `Infrastructure/Checkov/custom_checks` | PC del team / CI |
+| Ansible (YAML) | Installa e configura le componenti con ruoli `common`, `juice`, `waf`, `wazuh`, `wazuh_agent` | Sulle VM stesse, in modalità **pull**: cloud-init installa `ansible-pull` e un timer systemd che riallinea la VM al repository ogni 15 minuti |
+| S3 | Conserva il tfstate (versioning, cifratura, Block Public Access, lock con `use_lockfile`) | Fuori dalla VPC, creato con un mini progetto Terraform separato (`Infrastructure/Terraform/terraform-backend`) |
+| GitHub Actions | CI con `fmt`, `validate`, Checkov e `ansible-lint`; CD manuale solo per `dev`, con OIDC, piano e approvazione prima dell'apply | `.github/workflows/` |
+
+### Convenzioni e trasferimento dei dati
+
+- I nomi delle risorse seguono `project-environment-risorsa`; `project` ed
+  `environment` sono input Terraform, in minuscolo e separati da trattini.
+- Gli input stabili (regione, AZ, progetto, ambiente, CIDR SSH e chiave pubblica)
+  provengono da variabili Terraform/GitHub. Gli IP e gli ID assegnati da AWS
+  sono output Terraform, non valori di configurazione hardcoded.
+- Il backend usa il bucket S3, la CMK e il lockfile nativo S3. L'accesso è
+  ristretto tramite policy IAM e policy del bucket; non è configurata una
+  DynamoDB lock table.
+- `ansible_inventory` è un output runtime generato da Terraform. Include i gruppi
+  `bastion`, `waf`, `juice` e `wazuh`, e usa il bastion come `ProxyJump` per i
+  nodi gestiti. La CI/CD lo pubblica come artifact dopo l'apply; il bootstrap
+  delle VM usa invece `ansible-pull`.
 
 ## Accessi
 
 - **AWS**: un utente IAM (o SSO) per ciascun collega, con MFA. Accesso al bucket tfstate limitato dalle policy IAM.
-- **VM**: ogni persona ha la propria coppia di chiavi SSH. Nel repository ci sono solo le chiavi pubbliche (`ssh_keys/`), le private restano sui PC. Terraform usa una pubblica come chiave di bootstrap, poi Ansible distribuisce tutte le altre su tutte le VM.
-- **Pipeline CI/CD** (estensione opzionale): OIDC per l'accesso ad AWS, senza chiavi statiche.
+- **VM**: ogni persona ha la propria coppia di chiavi SSH; le private restano sui PC. Terraform registra una chiave pubblica di bootstrap come key pair EC2 e installa le chiavi pubbliche del team (`team_ssh_public_keys`) su tutte le VM via cloud-init; il ruolo Ansible `common` aggiunge a ogni giro di `ansible-pull` le chiavi presenti in `dev/ssh_keys/*.pub` (un file per persona, nessuna chiave scritta nel codice dei ruoli). Le validation Terraform rifiutano chiavi con apici o a-capo, che finirebbero nello script di bootstrap.
+- **Pipeline CI/CD**: OIDC per l'accesso ad AWS, senza chiavi statiche. Solo
+  `dev` è abilitato; l'ambiente GitHub deve avere reviewer configurati per
+  approvare l'apply.

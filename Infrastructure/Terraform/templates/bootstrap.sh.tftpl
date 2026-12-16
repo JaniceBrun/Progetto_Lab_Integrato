@@ -1,54 +1,127 @@
 #!/bin/bash
-set -euxo pipefail
+# Bootstrap cloud-init delle VM del laboratorio (renderizzato da Terraform).
+# - installa le chiavi SSH pubbliche del team (le private restano sui PC);
+# - installa git + Ansible;
+# - se playbook != "", configura ansible-pull con service + timer systemd.
+# Il bastion non esegue ansible-pull: riceve solo chiavi e tool.
+set -Eeuo pipefail
 exec > >(tee -a /var/log/bootstrap.log) 2>&1
 
 export DEBIAN_FRONTEND=noninteractive
+
+# --- Chiavi SSH del team (prima di apt, così l'accesso c'è anche se apt fallisce) ---
+install -d -m 0700 -o ubuntu -g ubuntu /home/ubuntu/.ssh
+touch /home/ubuntu/.ssh/authorized_keys
+chmod 0600 /home/ubuntu/.ssh/authorized_keys
+chown ubuntu:ubuntu /home/ubuntu/.ssh/authorized_keys
+%{ for key in ssh_public_keys ~}
+grep -qxF '${key}' /home/ubuntu/.ssh/authorized_keys || echo '${key}' >> /home/ubuntu/.ssh/authorized_keys
+%{ endfor ~}
+
+# --- Attesa della connettività ---
+# WAF e bastion ricevono l'IP pubblico solo quando Terraform associa l'Elastic IP;
+# le VM private escono tramite NAT Gateway, che può essere ancora in creazione.
+for i in $(seq 1 60); do
+  if curl -fsS --max-time 5 -o /dev/null https://github.com; then
+    break
+  fi
+  echo "Rete non ancora disponibile (tentativo $i/60), attendo..."
+  sleep 10
+done
+
+echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4
+
+# Ubuntu 24.04: Ansible è disponibile dal repository universe.
 apt-get update -y
-apt-get install -y git ansible
+apt-get install -y software-properties-common
+add-apt-repository -y universe
+apt-get update -y
+apt-get install -y git ansible logrotate
 
-mkdir -p /var/lib/ansible-pull
+%{ if playbook != "" ~}
+# --- ansible-pull ---
+mkdir -p /opt/ansible-pull /etc/wazuh
+chmod 0700 /etc/wazuh
+install -m 0640 /dev/null /var/log/ansible-pull.log
 
-# --- wrapper: sempre al primo giro, poi solo se il repo cambia ---
-cat > /usr/local/bin/ansible-pull-run.sh <<'EOF'
+cat > /etc/logrotate.d/ansible-pull-lab <<'LOGROTATE'
+/var/log/ansible-pull.log {
+    daily
+    rotate 7
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    create 0640 root root
+}
+LOGROTATE
+chmod 0644 /etc/logrotate.d/ansible-pull-lab
+
+cat > /usr/local/bin/ansible-pull-lab <<'RUNNER'
 #!/bin/bash
-set -u
-STAMP=/var/lib/ansible-pull/.converged
-OPTS=""
-[ -f "$STAMP" ] && OPTS="--only-if-changed"
-/usr/bin/ansible-pull \
-  -U "${repo_url}" -C "${repo_ref}" \
-  -d /var/lib/ansible-pull/repo \
-  -i localhost, $OPTS \
-  -e "vm_role=${vm_role} wazuh_manager_ip=${wazuh_ip}" \
-  ${playbook} && touch "$STAMP"
-EOF
-chmod 750 /usr/local/bin/ansible-pull-run.sh
+set -uo pipefail
 
-# --- servizio + timer ---
-cat > /etc/systemd/system/ansible-pull.service <<'EOF'
+WAZUH_VAULT_PASSWORD_FILE='/etc/wazuh/ansible-vault-password'
+VAULT_ARGS=()
+if [ -f "$WAZUH_VAULT_PASSWORD_FILE" ]; then
+  VAULT_ARGS=(--vault-password-file "$WAZUH_VAULT_PASSWORD_FILE")
+fi
+
+exec 9>/var/lock/ansible-pull-lab.lock
+if ! flock -n 9; then
+  echo "$(date -Is) ansible-pull già in esecuzione, salto questo giro" >> /var/log/ansible-pull.log
+  exit 0
+fi
+
+/usr/bin/ansible-pull \
+  "$${VAULT_ARGS[@]}" \
+  -U '${repo_url}' \
+  -C '${repo_branch}' \
+  -d /opt/ansible-pull \
+  -i localhost, \
+  -c local \
+  '${playbook_dir}/${playbook}' \
+  -e "vm_role=${vm_role}" \
+  -e "wazuh_manager_ip=${wazuh_manager_ip}" \
+  -e "juiceshop_ip=${juiceshop_ip}" \
+  -e "wazuh_version=${wazuh_version}" \
+  >> /var/log/ansible-pull.log 2>&1
+RUNNER
+chmod 0750 /usr/local/bin/ansible-pull-lab
+
+cat > /etc/systemd/system/ansible-pull-lab.service <<'UNIT'
 [Unit]
-Description=ansible-pull (${vm_role})
+Description=Convergenza Ansible PULL del laboratorio (${vm_role})
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/ansible-pull-run.sh
+WorkingDirectory=/
+ExecStart=/usr/local/bin/ansible-pull-lab
 TimeoutStartSec=3600
-EOF
+UNIT
 
-cat > /etc/systemd/system/ansible-pull.timer <<'EOF'
+cat > /etc/systemd/system/ansible-pull-lab.timer <<'UNIT'
 [Unit]
-Description=ansible-pull periodico (${vm_role})
+Description=Esegue ansible-pull ogni 15 minuti (${vm_role})
 
 [Timer]
-OnBootSec=1min
-OnUnitActiveSec=5min
-RandomizedDelaySec=30
+OnBootSec=3min
+OnUnitActiveSec=15min
+Persistent=true
+Unit=ansible-pull-lab.service
 
 [Install]
 WantedBy=timers.target
-EOF
+UNIT
 
 systemctl daemon-reload
-systemctl enable --now ansible-pull.timer
+systemctl enable ansible-pull-lab.timer
+
+# Primo giro tramite systemd (oneshot: il comando attende la fine del run).
+# Il timer parte solo dopo, così le due esecuzioni non si sovrappongono.
+systemctl start ansible-pull-lab.service || true
+systemctl start ansible-pull-lab.timer
+%{ endif ~}
