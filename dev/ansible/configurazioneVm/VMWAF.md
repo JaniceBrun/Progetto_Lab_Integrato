@@ -182,7 +182,9 @@ Dall'audit log (`/var/log/modsec_audit.log`, letto con `jq`) le richieste Socket
 - **920350**: Host header uguale a un indirizzo IP. Gravità WARNING, 3 punti. Scatta perché il WAF si raggiunge tramite IP (non c'è un nome DNS).
 - **949110**: regola di blocco finale, scatta quando il punteggio raggiunge la soglia di 5.
 
-Il file CRS effettivamente usato è `/etc/nginx/modsecurity-crs/crs-setup.conf`, non `/etc/modsecurity/crs-setup.conf`: quest'ultimo percorso non esiste. Al suo interno l'unica impostazione non commentata è `SecDefaultAction` (modalità anomaly scoring, paranoia level 1, soglia 5).
+Il file CRS effettivamente usato è `/etc/nginx/modsecurity-crs/crs-setup.conf`, non `/etc/modsecurity/crs-setup.conf`: quest'ultimo percorso non esiste. Al suo interno le impostazioni non commentate sono `SecDefaultAction` (modalità anomaly scoring, paranoia level 1, soglia 5) e la regola `900990`, che imposta `tx.crs_setup_version`.
+
+> **Correzione (18/12/2026):** in una prima versione di questa nota si diceva che `SecDefaultAction` fosse l'unica impostazione attiva. Nel `crs-setup.conf.example` del CRS v4 è attiva anche la `900990`, ed è obbligatoria: senza di essa la regola `901001` del CRS segnala che la configurazione manca e blocca le richieste. Le altre impostazioni (paranoia level, soglie, Content-Type ammessi) restano commentate e valgono i default del CRS. Per verificarlo sulla VM: `grep -nvE '^\s*(#|$)' /etc/nginx/modsecurity-crs/crs-setup.conf`.
 
 ### 2. Modifiche fatte a mano sulla VM
 
@@ -224,7 +226,10 @@ a) **La regola 10004 bloccava tutto il sito.** Controllava solo il contatore, se
 b) **`/login` non è l'endpoint di login di Juice Shop.** Il login reale è `POST /rest/user/login`. Il 200 restituito da `POST /login` è solo la risposta generica dell'applicazione, quindi la regola provata non proteggeva il login vero.
    → Il percorso è ora una variabile (`modsec_bruteforce_login_path`) con default `/rest/user/login`.
 
-c) **`SecRuleRemoveById 920350` vale per tutto il sito.** È stato mantenuto perché è la configurazione verificata, ma è dichiarato in modo esplicito nella lista `modsec_removed_rule_ids`. Da verificare: con la sola esclusione di 920420 su `/socket.io/`, Socket.IO dovrebbe restare a 3 punti, sotto la soglia di 5. Se è così, la rimozione globale di 920350 si può togliere.
+c) **`SecRuleRemoveById 920350` vale per tutto il sito: è una decisione di progetto, non una soluzione provvisoria.** Il WAF non ha un nome DNS ed è raggiungibile solo tramite IP pubblico, quindi la 920350 (Host numerico, WARNING, 3 punti) dà solo falsi positivi. Insieme alla 920420 (Content-Type `text/plain`, 5 punti) portava il traffico Socket.IO oltre la soglia 949110 e quindi al 403. La rimozione è dichiarata nella lista `modsec_removed_rule_ids` (`roles/waf/defaults/main.yml`) e caricata dopo il CRS da `custom-after-crs.conf`.
+   - Effetto: dai log, e quindi da Wazuh, sparisce solo il segnale "Host numerico". Le regole di rilevamento di XSS, SQLi, path traversal e la valutazione finale 949110 restano attive (test: 403).
+   - L'esclusione della 920420 resta limitata a `/socket.io/`: sul resto del sito la 920420 è attiva.
+   - **Quando riattivarla:** solo se al WAF verrà associato un nome di dominio. In quel caso si toglie `920350` da `modsec_removed_rule_ids` e si rifanno i test di Socket.IO.
 
 d) **Da verificare: contatori e worker nginx.** Con 2 worker nginx, è possibile che la collezione `ip` di libmodsecurity3 non sia condivisa tra i worker. Questo spiegherebbe il blocco al 7° tentativo invece che al 6°. Se i test confermano il problema, l'alternativa è `limit_req` di nginx (risposta 429) su `location = /rest/user/login`.
 

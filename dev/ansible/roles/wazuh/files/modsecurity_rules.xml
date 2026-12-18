@@ -44,12 +44,44 @@
     <group>waf_block,</group>
   </rule>
 
+  <!--
+    Qualunque blocco per punteggio CRS (regola 949110 + HTTP 403) non classificato
+    da 100210-100212: per esempio scanner (913xxx), PHP injection (933xxx),
+    session fixation (943xxx). Senza questa regola resterebbe in 100200 (livello 3).
+    Serve anche 949110: un 403 restituito da Juice Shop stesso non è un blocco WAF.
+    Va dopo 100210-100212 nel file: gli eventi con tag noti restano classificati lì.
+  -->
+  <rule id="100221" level="10">
+    <if_sid>100200</if_sid>
+    <field name="transaction.response.http_code">^403$</field>
+    <match>949110</match>
+    <description>ModSecurity: richiesta BLOCCATA (403, anomaly score CRS) da $(transaction.client_ip) su $(transaction.request.uri)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>attack,waf_block,</group>
+  </rule>
+
   <!-- Stessa sorgente: 5 attacchi in 2 minuti -->
   <rule id="100230" level="12" frequency="5" timeframe="120">
     <if_matched_group>attack</if_matched_group>
     <same_field>transaction.client_ip</same_field>
     <description>ModSecurity: attacchi ripetuti dalla stessa sorgente $(transaction.client_ip)</description>
     <group>attack,brute_force,</group>
+  </rule>
+
+  <!--
+    Anti-brute-force del WAF (regola ModSecurity 10004, ruolo waf):
+    oltre N POST sul login nella finestra -> HTTP 429 con tag "lab/bruteforce".
+    Servono entrambe le condizioni: anche Juice Shop può rispondere 429 da solo
+    (rate limit applicativo) e quei casi non sono blocchi del WAF.
+    Il tag è cercato sia con "/" sia con "\/" (escape JSON).
+  -->
+  <rule id="100240" level="10">
+    <if_sid>100200</if_sid>
+    <field name="transaction.response.http_code">^429$</field>
+    <match>lab/bruteforce|lab\/bruteforce</match>
+    <description>ModSecurity: brute force sul login BLOCCATO (429) da $(transaction.client_ip) su $(transaction.request.uri)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failures,brute_force,waf_block,</group>
   </rule>
 
 </group>

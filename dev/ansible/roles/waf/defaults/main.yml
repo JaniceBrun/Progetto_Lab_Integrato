@@ -21,10 +21,13 @@ waf_ssl_days: 365
 modsec_socketio_exclusion_enabled: true
 modsec_socketio_path: "/socket.io/"
 
-# Regole CRS disattivate per tutto il sito.
-# 920350 = Host header è un indirizzo IP: scatta quando si raggiunge il WAF via IP
-# (curl su 127.0.0.1 o IP pubblico, non c'è un nome DNS). Da rivalutare se si
-# riesce a limitarla a /socket.io/ (vedi VMWAF.md, 10/12/2026).
+# Regole CRS disattivate per tutto il sito (decisione di progetto, definitiva).
+# 920350 = Host header è un indirizzo IP (WARNING, 3 punti): il WAF non ha un nome
+# DNS e si raggiunge solo via IP, quindi la regola dà solo falsi positivi. Insieme
+# a 920420 (5 punti) faceva bloccare con 403 il traffico Socket.IO (vedi VMWAF.md).
+# Effetto: sparisce solo il segnale "Host numerico" da log e Wazuh; le regole su
+# XSS, SQLi, path traversal ecc. restano attive.
+# Da riattivare (togliere dalla lista) solo se al WAF viene associato un dominio DNS.
 modsec_removed_rule_ids:
   - 920350
 
