@@ -44,3 +44,15 @@ Egress	    80, 443 	0.0.0.0/0 (via NAT)     	apt, repository e feed di vulnerabi
 
 
 
+
+## Aggiornamento 18 dicembre 2026 — sg-waf, porte 80/443
+
+Le porte non cambiano; cambiano le descrizioni delle regole in ingresso, che ora riflettono la configurazione HTTPS del WAF:
+
+Ingress	    80	         0.0.0.0/0	                HTTP pubblico - solo redirect 301 a HTTPS
+Ingress	    443	         0.0.0.0/0	                HTTPS pubblico - Juice Shop via WAF
+
+- Nginx sulla 80 risponde solo con redirect a `https://`; il traffico applicativo passa dalla 443 (certificato autofirmato).
+- "utenti e Red Team" è stato tolto dalla descrizione: il Red Team non ha una porta dedicata e usa lo stesso ingresso pubblico degli utenti.
+- In Terraform la descrizione di una regola `aws_vpc_security_group_ingress_rule` si aggiorna in place: l'apply non ricrea né il gruppo né la regola.
+- La regola SSH 22 da Internet sul WAF non è stata modificata.

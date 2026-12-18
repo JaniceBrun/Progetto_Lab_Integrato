@@ -336,3 +336,41 @@ sudo grep 'Brute force attempt' /var/log/modsec_audit.log | jq -r '.transaction.
 systemctl list-timers --all | grep ansible-pull || echo "nessun timer"
 systemctl status ansible-pull-lab.service --no-pager
 ```
+
+## 18 dicembre 2026 — HTTPS sulla 443 e redirect 301 dalla porta 80
+
+Prima di questa modifica nginx ascoltava solo sulla porta 80 (HTTP in chiaro): la 443 era aperta nel security group ma nessun servizio rispondeva, quindi `https://<IP_PUBBLICO_WAF>` andava in timeout. Juice Shop era raggiungibile solo in HTTP.
+
+Cosa cambia:
+
+- **Porta 443**: nuovo `server` nginx con `listen 443 ssl`. È l'unico blocco che inoltra a Juice Shop (`http://<IP_PRIVATO_JUICE_SHOP>:3000`) e ha `modsecurity on`: CRS, esclusione Socket.IO, regola 920350 rimossa e anti-brute-force valgono come prima.
+- **Porta 80**: non serve più contenuti; risponde solo con `301` verso `https://$host$request_uri`. ModSecurity non è attivo su questo blocco perché non arriva nulla a Juice Shop.
+- **Header aggiunto**: `X-Forwarded-Proto $scheme` verso Juice Shop.
+- **Certificato autofirmato** generato dal ruolo `waf` con `openssl` (pacchetto aggiunto alla lista apt):
+  - directory `/etc/nginx/ssl` (0700), chiave `/etc/nginx/ssl/waf.key` (0600), certificato `/etc/nginx/ssl/waf.crt`;
+  - CN `juiceshop-waf`, validità 365 giorni, RSA 2048;
+  - generato una sola volta (`creates:`): i successivi `ansible-pull` non lo rigenerano. Per rinnovarlo cancellare i due file e rilanciare `sudo systemctl start ansible-pull-lab.service`.
+  - Le task dei certificati sono prima del deploy del vhost: `nginx -t` non fallisce al primo avvio.
+- Variabili nuove in `roles/waf/defaults/main.yml`: `waf_ssl_dir`, `waf_ssl_cert`, `waf_ssl_key`, `waf_ssl_cn`, `waf_ssl_days`.
+- Nessun adattamento richiesto al playbook `waf.yml`, al bootstrap cloud-init o all'inventario: il ruolo è autosufficiente.
+- Il browser mostra un avviso di certificato non attendibile (non c'è un nome DNS): va accettato, come per la dashboard Wazuh. Con `curl` usare `-k`.
+
+Security group: le porte non cambiano (80 e 443 da Internet erano già aperte). Cambiano solo le descrizioni delle regole, aggiornate in place da Terraform senza ricreare il gruppo:
+
+- 80 → `HTTP pubblico - solo redirect 301 a HTTPS` (prima `HTTP utenti e Red Team`);
+- 443 → `HTTPS pubblico - Juice Shop via WAF` (prima `HTTPS utenti e Red Team`).
+
+Il Red Team non ha una porta dedicata: attacca lo stesso ingresso pubblico degli utenti, cioè il WAF. SSH 22 da Internet sul WAF resta invariato.
+
+Verifica:
+
+```bash
+# Dal PC
+curl -sI http://<IP_PUBBLICO_WAF>/ | head -3          # atteso: 301 e Location: https://...
+curl -sk -o /dev/null -w "%{http_code}\n" https://<IP_PUBBLICO_WAF>/   # atteso: 200
+
+# Sulla VM WAF
+sudo ss -lntp | grep -E ':(80|443)\b'                 # nginx in ascolto su entrambe
+sudo nginx -t
+sudo openssl x509 -in /etc/nginx/ssl/waf.crt -noout -subject -enddate
+```

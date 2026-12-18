@@ -6,6 +6,7 @@
       - libnginx-mod-http-modsecurity
       - libmodsecurity3
       - git
+      - openssl
     state: present
     update_cache: true
 
@@ -56,6 +57,35 @@
     - modsecurity-before-crs.conf
     - modsecurity-after-crs.conf
   notify: Ricarica nginx
+
+# HTTPS (18/12/2026): il certificato deve esistere prima del vhost, altrimenti
+# "nginx -t" fallisce. "creates" lo genera solo la prima volta: ansible-pull
+# successivi non lo rigenerano.
+- name: Crea directory certificati nginx
+  file:
+    path: "{{ waf_ssl_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Genera certificato autofirmato per HTTPS
+  command: >
+    openssl req -x509 -nodes -newkey rsa:2048
+    -days {{ waf_ssl_days }}
+    -keyout {{ waf_ssl_key }}
+    -out {{ waf_ssl_cert }}
+    -subj "/CN={{ waf_ssl_cn }}"
+  args:
+    creates: "{{ waf_ssl_cert }}"
+  notify: Ricarica nginx
+
+- name: Permessi chiave privata HTTPS
+  file:
+    path: "{{ waf_ssl_key }}"
+    owner: root
+    group: root
+    mode: "0600"
 
 - name: Deploy nginx vhost da template
   template:

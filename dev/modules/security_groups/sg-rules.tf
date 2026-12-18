@@ -12,8 +12,8 @@ locals {
 
 locals {
   waf_ingress = {
-    http_internet  = { port = 80, cidr = local.internet_cidr, sg = null, desc = "HTTP utenti e Red Team" }
-    https_internet = { port = 443, cidr = local.internet_cidr, sg = null, desc = "HTTPS utenti e Red Team" }
+    http_internet  = { port = 80, cidr = local.internet_cidr, sg = null, desc = "HTTP pubblico - solo redirect 301 a HTTPS" }
+    https_internet = { port = 443, cidr = local.internet_cidr, sg = null, desc = "HTTPS pubblico - Juice Shop via WAF" }
     ssh_bastion    = { port = 22, cidr = null, sg = aws_security_group.bastion.id, desc = "Amministrazione via bastion" }
     ssh_internet   = { port = 22, cidr = local.internet_cidr, sg = null, desc = "SSH diretto del team" }
   }

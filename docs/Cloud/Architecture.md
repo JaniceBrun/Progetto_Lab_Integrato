@@ -69,3 +69,8 @@ Il WAF resta sempre davanti a Juice Shop, senza modificare la rete tra le fasi:
 - **Pipeline CI/CD**: OIDC per l'accesso ad AWS, senza chiavi statiche. Solo
   `dev` è abilitato; l'ambiente GitHub deve avere reviewer configurati per
   approvare l'apply.
+
+
+## Aggiornamento 18 dicembre 2026 — WAF in HTTPS
+
+Il WAF resta l'unico punto di ingresso pubblico, ma il traffico applicativo è ora solo HTTPS: la porta 443 (certificato autofirmato generato da Ansible) inoltra a Juice Shop sulla 3000 passando per ModSecurity, mentre la porta 80 risponde solo con redirect 301 verso `https://`. Utenti e Red Team usano lo stesso ingresso: `https://<IP_PUBBLICO_WAF>`.

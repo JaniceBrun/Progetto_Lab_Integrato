@@ -296,3 +296,21 @@ sudo grep -nE '^(-Xms|-Xmx)' /etc/wazuh-indexer/jvm.options
 sudo ls -l /etc/wazuh-indexer/certs
 sudo systemctl status wazuh-indexer --no-pager -l
 sudo journalctl -u wazuh-indexer --no-pager -n 50
+
+
+## Aggiornamento 18 dicembre 2026 — verifica HTTPS sul WAF
+
+Dopo l'apply il ruolo `waf` genera un certificato autofirmato e configura nginx così: porta 443 con ModSecurity e proxy verso Juice Shop, porta 80 solo redirect 301 a HTTPS. Non servono parametri aggiuntivi in `ansible-pull` né modifiche al comando di bootstrap.
+
+```bash
+# Dal PC
+curl -sI http://<IP_PUBBLICO_WAF>/ | head -3
+curl -sk -o /dev/null -w "%{http_code}\n" https://<IP_PUBBLICO_WAF>/
+
+# Sulla VM WAF
+sudo ss -lntp | grep -E ':(80|443)\b'
+sudo ls -l /etc/nginx/ssl
+sudo nginx -t
+```
+
+Atteso: `301` con `Location: https://...` sulla 80, `200` sulla 443. Per rigenerare il certificato: `sudo rm /etc/nginx/ssl/waf.*` e poi `sudo systemctl start ansible-pull-lab.service`.

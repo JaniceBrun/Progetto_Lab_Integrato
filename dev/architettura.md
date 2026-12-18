@@ -389,3 +389,12 @@ Queste specifiche sono un baseline iniziale. Prima dell'implementazione reale è
 - Costi delle AMI 
 - Costi VPC e Internet Gatway associato
 - 
+
+## Aggiornamento 18 dicembre 2026 — WAF in HTTPS
+
+- Il WAF serve Juice Shop solo in **HTTPS sulla porta 443**, con certificato autofirmato generato dal ruolo Ansible `waf` (`/etc/nginx/ssl/waf.crt`).
+- La **porta 80** resta aperta ma risponde solo con redirect `301` verso `https://`: nessun contenuto viene servito in chiaro.
+- URL pubblico di Juice Shop: `https://<waf_public_ip>` (output Terraform `waf_public_ip`). Il browser mostra un avviso sul certificato da accettare.
+- Security group `labtest-dev-sg-waf`: porte invariate, aggiornate solo le descrizioni delle regole 80 (`HTTP pubblico - solo redirect 301 a HTTPS`) e 443 (`HTTPS pubblico - Juice Shop via WAF`). Non esiste una porta dedicata al Red Team: usa lo stesso ingresso pubblico degli utenti.
+- Il punto 2 della sezione precedente ("WAF sulle porte 80/443") va letto così: 443 per il traffico applicativo, 80 solo come redirect.
+- Dettagli e comandi di verifica in `dev/ansible/configurazioneVm/VMWAF.md` (sezione del 18 dicembre 2026).

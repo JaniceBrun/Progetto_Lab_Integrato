@@ -5,6 +5,15 @@ modsec_engine: "On"
 # Versione fissata del Core Rule Set OWASP (evita cambi a ogni ansible-pull).
 crs_version: "v4.0.0"
 
+# --- HTTPS (aggiunto il 18/12/2026) -------------------------------------------
+# Certificato autofirmato: non c'è un nome DNS, il browser mostra un avviso.
+# Generato una sola volta (vedi tasks/main.yml); la porta 80 fa solo redirect.
+waf_ssl_dir: /etc/nginx/ssl
+waf_ssl_cert: "{{ waf_ssl_dir }}/waf.crt"
+waf_ssl_key: "{{ waf_ssl_dir }}/waf.key"
+waf_ssl_cn: juiceshop-waf
+waf_ssl_days: 365
+
 # --- Regole personalizzate (templates/modsecurity-*-crs.conf.j2) ---------------
 # Verificate a mano sulla VM WAF nella sessione del 10/12/2026 (VMWAF.md).
 
