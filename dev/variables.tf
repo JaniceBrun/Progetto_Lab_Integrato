@@ -34,7 +34,14 @@ variable "private_subnet_cidr" {
 variable "bastion_allowed_cidrs" {
   description = "IP pubblici del team (CIDR /32) ammessi in SSH sul bastion"
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  # Nessun default: va fornita da terraform.tfvars (non versionato) o da TF_VAR_bastion_allowed_cidrs.
+
+  validation {
+    condition = length(var.bastion_allowed_cidrs) > 0 && alltrue([
+      for c in var.bastion_allowed_cidrs : can(cidrhost(c, 0)) && c != "0.0.0.0/0"
+    ])
+    error_message = "Servono CIDR validi e diversi da 0.0.0.0/0 (es. 203.0.113.10/32)."
+  }
 }
 
 variable "key_name" {
