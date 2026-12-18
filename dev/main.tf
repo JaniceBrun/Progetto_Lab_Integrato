@@ -8,7 +8,7 @@ locals {
     ManagedBy   = "Terraform"
   }
 
-  # Chiavi pubbliche del team: un file .pub per persona in ansible-waf-bruteforce/ssh_keys/.
+  # Chiavi pubbliche del team: un file .pub per persona in dev/ssh_keys/.
   team_keys = [
     for f in fileset("${path.module}/ssh_keys", "*.pub") :
     trimspace(file("${path.module}/ssh_keys/${f}"))
@@ -19,7 +19,7 @@ locals {
   waf_userdata = replace(templatefile("${path.module}/user_data/bootstrap.sh.tftpl", {
     team_keys        = local.team_keys
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
-    repo_branch      = "ansible-waf-bruteforce"
+    repo_branch      = "dev"
     playbook         = "waf.yml"
     wazuh_manager_ip = module.wazuh.private_ip
     juiceshop_ip     = module.juice.private_ip
@@ -28,7 +28,7 @@ locals {
   wazuh_userdata = replace(templatefile("${path.module}/user_data/bootstrap.sh.tftpl", {
     team_keys        = local.team_keys
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
-    repo_branch      = "ansible-waf-bruteforce"
+    repo_branch      = "dev"
     playbook         = "wazuh.yml"
     wazuh_manager_ip = ""
     juiceshop_ip     = ""
@@ -41,7 +41,7 @@ locals {
   juice_userdata = replace(templatefile("${path.module}/user_data/bootstrap.sh.tftpl", {
     team_keys        = local.team_keys
     repo_url         = "https://github.com/JaniceBrun/Progetto_Lab_Integrato.git"
-    repo_branch      = "ansible-waf-bruteforce"
+    repo_branch      = "dev"
     playbook         = "juiceshop.yml"
     wazuh_manager_ip = module.wazuh.private_ip
     juiceshop_ip     = ""
